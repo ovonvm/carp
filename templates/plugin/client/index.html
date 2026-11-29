@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>__NAME__</title>
+    <link rel="stylesheet" href="host.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="plugin-shell">
+      <header class="plugin-head">
+        <div>
+          <h1>__NAME__</h1>
+          <p class="plugin-sub">插件模板：读取当前用户根目录并演示一次写操作。</p>
+        </div>
+        <button class="btn ghost small" id="refresh" type="button">刷新</button>
+      </header>
+
+      <section class="alert" id="alert" hidden></section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 id="greeting">你好</h2>
+          <span class="muted" id="meta">加载中…</span>
+        </div>
+        <p class="state" id="loading">正在读取文件列表…</p>
+        <p class="state" id="empty" hidden>根目录还是空的，先创建一个文件夹试试。</p>
+        <ul class="entries" id="entries"></ul>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>新建文件夹</h2>
+          <span class="muted">写操作会校验同源、插件标记与 CSRF 令牌</span>
+        </div>
+        <form class="create-row" id="createForm">
+          <input id="folderName" type="text" maxlength="40" placeholder="例如：整理示例" autocomplete="off" />
+          <button class="btn primary" id="createBtn" type="submit">创建</button>
+        </form>
+      </section>
+
+      <footer class="plugin-foot">
+        <span>插件服务端运行在独立子进程，用户文件只能通过宿主能力层访问。</span>
+      </footer>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

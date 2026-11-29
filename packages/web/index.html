@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN" class="booting">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>本站</title>
+    <style>
+      html.booting #app {
+        visibility: hidden;
+        animation: boot-failsafe-app 0s linear 4s forwards;
+      }
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 18px;
+        background: #f5f3ed;
+        color: #2b2a26;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+      }
+      html.booting #boot-splash {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 0.18s ease 0.16s, visibility 0s linear 0.16s;
+        animation: boot-failsafe-splash 0s linear 4s forwards;
+      }
+      html:not(.booting) #boot-splash {
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+      }
+      .boot-mark {
+        display: flex;
+        align-items: flex-end;
+        gap: 5px;
+        height: 26px;
+      }
+      .boot-mark i {
+        display: block;
+        width: 5px;
+        border-radius: 4px;
+        background: #a97c3f;
+        animation: boot-rise 1s ease-in-out infinite alternate;
+      }
+      .boot-mark i:nth-child(1) { height: 15px; animation-delay: -0.2s; }
+      .boot-mark i:nth-child(2) { height: 25px; animation-delay: -0.05s; }
+      .boot-mark i:nth-child(3) { height: 19px; animation-delay: 0.12s; }
+      .boot-text {
+        font: 0.72rem/1.4 "Segoe UI", "Microsoft YaHei", sans-serif;
+        letter-spacing: 0.18em;
+        opacity: 0.58;
+      }
+      @keyframes boot-rise {
+        from { transform: scaleY(0.55); opacity: 0.45; }
+        to { transform: scaleY(1); opacity: 0.95; }
+      }
+      @keyframes boot-failsafe-app {
+        to { visibility: visible; }
+      }
+      @keyframes boot-failsafe-splash {
+        to { opacity: 0; visibility: hidden; }
+      }
+      @media (prefers-color-scheme: dark) {
+        #boot-splash { background: #121311; color: #e8e3d7; }
+        .boot-mark i { background: #d5a45f; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-mark i { animation: none; }
+      }
+    </style>
+    <noscript>
+      <style>
+        html.booting #app { visibility: visible; }
+        html.booting #boot-splash { display: none; }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <div id="boot-splash" role="status" aria-label="正在载入">
+      <div class="boot-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="boot-text">正在进入</div>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "id": "basic-icons",
+  "name": "基础图标加强",
+  "version": "1.0.0",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "给文件夹与不同格式文件加上语义色和形状区分，可选柔和色块、线框色点、白卡色条、双色渐变，或按列表/网格智能混用。",
+  "author": "carp2",
+  "permissions": [
+    "ui:style"
+  ],
+  "client": "client/index.js",
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "scheme",
+      "type": "select",
+      "default": "smart",
+      "label": "图标方案",
+      "hint": "默认「智能混合」：列表白卡色条、网格双色渐变",
+      "options": [
+        {
+          "value": "smart",
+          "label": "智能混合（推荐）"
+        },
+        {
+          "value": "a",
+          "label": "A · 柔和色块"
+        },
+        {
+          "value": "b",
+          "label": "B · 线框+色点"
+        },
+        {
+          "value": "c",
+          "label": "C · 白卡+色条"
+        },
+        {
+          "value": "d",
+          "label": "D · 双色渐变"
+        }
+      ]
+    }
+  ],
+  "clientSettings": [
+    "scheme"
+  ]
+}

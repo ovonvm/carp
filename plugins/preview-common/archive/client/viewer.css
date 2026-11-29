@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f8fafc;
+  --surface: #fff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --danger: #b91c1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1220;
+    --surface: #111a2e;
+    --surface-2: #16233a;
+    --border: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --danger: #fca5a5;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+header {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface); position: sticky; top: 0; z-index: 2;
+}
+header strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+header button {
+  margin-left: auto; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer;
+}
+#wrap { padding: 14px 16px 28px; }
+.note { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+.archive-layout { display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); gap: 14px; }
+.entries {
+  list-style: none; margin: 0; padding: 6px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); max-height: 62vh; overflow: auto;
+}
+.entries li { margin: 0; }
+.entry {
+  width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: transparent;
+  padding: 7px 8px; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; color: inherit;
+}
+.entry:hover { background: var(--surface-2); }
+.entry-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-size { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.entry-preview {
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 12px;
+  min-height: 240px; max-height: 62vh; overflow: auto;
+}
+.entry-title { margin: 0 0 10px; font-weight: 600; word-break: break-all; }
+.entry-preview img { max-width: 100%; height: auto; border-radius: 8px; }
+.entry-preview pre {
+  margin: 0; white-space: pre-wrap; word-break: break-word;
+  font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.save-link {
+  display: inline-block; padding: 6px 12px; border-radius: 8px;
+  border: 1px solid var(--border); text-decoration: none; color: inherit;
+}
+.error { color: var(--danger); }
+@media (max-width: 720px) {
+  .archive-layout { grid-template-columns: 1fr; }
+  .entries { max-height: 38vh; }
+}

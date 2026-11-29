@@ -1,0 +1,25 @@
+{
+  "id": "file-organizer",
+  "name": "文件整理助手",
+  "version": "0.1.0",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "按文件类型把目录里的文件归档到分类文件夹",
+  "author": "carp2",
+  "server": "server/index.mjs",
+  "permissions": ["http:route", "fs:read", "fs:write"],
+  "client": {
+    "entry": "client/index.html",
+    "nav": [
+      {
+        "path": "client/index.html",
+        "label": "文件整理助手",
+        "placement": "sidebar"
+      }
+    ]
+  },
+  "settings": [
+    { "key": "maxFiles", "type": "number", "default": 500, "label": "单次最多处理的文件数（20-2000）" },
+    { "key": "includeHidden", "type": "boolean", "default": false, "label": "包含隐藏文件（以 . 开头）" }
+  ],
+  "defaultEnabled": false
+}

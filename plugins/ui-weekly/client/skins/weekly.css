@@ -1,0 +1,779 @@
+/* 七日皮肤：颜色/材质/动效，不改布局。
+   所有皮肤都以 html[data-skin="weekly-*"] 为根，和内置皮肤、极光皮肤互不干扰。 */
+
+#carp2-skin-stage .weekly-ambient {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+html[data-skin^="weekly-"] {
+  --skin-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+html[data-skin^="weekly-"] .panel,
+html[data-skin^="weekly-"] .table-card,
+html[data-skin^="weekly-"] .side-card,
+html[data-skin^="weekly-"] .detail-card,
+html[data-skin^="weekly-"] .topbar-b,
+html[data-skin^="weekly-"] .btn,
+html[data-skin^="weekly-"] .input {
+  transition:
+    background-color 320ms var(--skin-ease),
+    border-color 320ms var(--skin-ease),
+    color 220ms var(--skin-ease),
+    box-shadow 320ms var(--skin-ease);
+}
+
+/* ============ A / 抽屉：纸、深绿、黄铜 ============ */
+html[data-skin="weekly-drawer"] {
+  --bg: #f2efe6;
+  --surface: #fbf8f0;
+  --surface-2: #eee8da;
+  --border: #ddd4c2;
+  --border-strong: #c8bca5;
+  --text: #1f2c25;
+  --muted: #6e776f;
+  --muted-2: #8a9186;
+  --accent: #2f5a49;
+  --accent-strong: #24483b;
+  --accent-text: #f7f1df;
+  --accent-weak: #e1e9df;
+  --radius: 12px;
+  --radius-sm: 9px;
+  --shadow: 0 1px 2px rgb(46 39 22 / 8%), 0 12px 32px rgb(46 39 22 / 8%);
+}
+html[data-skin="weekly-drawer"] body {
+  background:
+    radial-gradient(ellipse at 84% 3%, #e6dfcd, transparent 46%),
+    #f2efe6;
+}
+html[data-skin="weekly-drawer"] .topbar-b {
+  background: #fbf8f0;
+  border-bottom: 2px solid #b58a4b;
+}
+html[data-skin="weekly-drawer"] .brand-logo {
+  background: linear-gradient(135deg, #3d6856, #234236);
+  color: #f3e5bf;
+}
+html[data-skin="weekly-drawer"] .topbar-b .brand-name {
+  font-family: "FangSong", "STFangsong", "Songti SC", serif;
+  letter-spacing: 0.08em;
+}
+html[data-skin="weekly-drawer"] .page-head h1,
+html[data-skin="weekly-drawer"] .panel-title,
+html[data-skin="weekly-drawer"] .side-card h2 {
+  font-family: "FangSong", "STFangsong", "Songti SC", serif;
+  letter-spacing: 0.02em;
+}
+html[data-skin="weekly-drawer"] .side-link.router-link-active,
+html[data-skin="weekly-drawer"] .side-item.router-link-active {
+  box-shadow: inset 3px 0 0 #b58a4b;
+}
+html[data-skin="weekly-drawer"] ::selection {
+  background: #d9c7a3;
+  color: #1f2c25;
+}
+
+/* ============ B / 归港：夜海、灯塔、琥珀 ============ */
+html[data-skin="weekly-harbor"] {
+  --bg: #e8eff0;
+  --surface: #f7faf8;
+  --surface-2: #dfe9e8;
+  --border: #c9d7d6;
+  --border-strong: #aebfba;
+  --text: #102126;
+  --muted: #52696a;
+  --muted-2: #6f8382;
+  --accent: #a96c2e;
+  --accent-strong: #8c5621;
+  --accent-text: #fff9ec;
+  --accent-weak: #f1e3cf;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgb(8 28 30 / 8%), 0 16px 38px rgb(8 28 30 / 10%);
+}
+html[data-skin="weekly-harbor"] body {
+  background:
+    radial-gradient(ellipse at 80% -10%, rgb(169 108 46 / 14%), transparent 52%),
+    linear-gradient(180deg, #dbe8e8 0%, #e8eff0 46%, #eff4f1 100%);
+}
+html[data-skin="weekly-harbor"] .topbar-b {
+  background: #0c1a20;
+  border-bottom-color: #1b3037;
+  color: #e8efe9;
+}
+html[data-skin="weekly-harbor"] .topbar-b .brand-name,
+html[data-skin="weekly-harbor"] .topbar-b .module-link,
+html[data-skin="weekly-harbor"] .topbar-b .lang-link,
+html[data-skin="weekly-harbor"] .topbar-b .icon {
+  color: #dce8e2;
+}
+html[data-skin="weekly-harbor"] .topbar-b .module-link:hover {
+  background: #173036;
+  color: #fff3df;
+}
+html[data-skin="weekly-harbor"] .topbar-b .module-link.active {
+  background: rgb(231 163 75 / 14%);
+  color: #e7a34b;
+}
+html[data-skin="weekly-harbor"] .topbar-b .top-search {
+  background: #13272c;
+  border-color: #27434a;
+}
+html[data-skin="weekly-harbor"] .topbar-b .top-search input {
+  color: #e8efe9;
+}
+html[data-skin="weekly-harbor"] .brand-logo {
+  background: linear-gradient(135deg, #e7a34b, #8d5a26);
+  color: #15110a;
+}
+html[data-skin="weekly-harbor"] .page-head h1,
+html[data-skin="weekly-harbor"] .panel-title {
+  font-family: "Georgia", "Songti SC", "FangSong", serif;
+  letter-spacing: 0.02em;
+}
+html[data-skin="weekly-harbor"] .side-link.router-link-active {
+  background: #f1e3cf;
+  color: #8c5621;
+}
+html[data-skin="weekly-harbor"] #carp2-skin-stage::before {
+  content: "";
+  position: absolute;
+  right: -18vw;
+  top: -28vw;
+  width: 86vw;
+  height: 86vw;
+  background: conic-gradient(
+    from 205deg at 66% 34%,
+    transparent 0deg 38deg,
+    rgb(231 163 75 / 12%) 46deg,
+    transparent 64deg
+  );
+  animation: weekly-beam 28s linear infinite;
+  transform-origin: 66% 34%;
+}
+@keyframes weekly-beam {
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+/* ============ C / 保质期：纸、墨、红章 ============ */
+html[data-skin="weekly-expiry"] {
+  --bg: #f4efe3;
+  --surface: #fbf7ec;
+  --surface-2: #efe7d6;
+  --border: #ded3bf;
+  --border-strong: #c9bca4;
+  --text: #231f1a;
+  --muted: #6f675c;
+  --muted-2: #8a8174;
+  --accent: #a63a2b;
+  --accent-strong: #7f291d;
+  --accent-text: #fff8ec;
+  --accent-weak: #f4ddd6;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --shadow: 0 1px 0 rgb(35 31 26 / 8%), 0 12px 26px rgb(35 31 26 / 7%);
+}
+html[data-skin="weekly-expiry"] body {
+  background:
+    radial-gradient(ellipse at 8% 4%, #fbf6e9, transparent 44%),
+    radial-gradient(ellipse at 94% 10%, #e9dfcc, transparent 38%),
+    #f4efe3;
+}
+html[data-skin="weekly-expiry"] .topbar-b {
+  background: #fbf7ec;
+  border-bottom: 1px solid #b24a3b;
+}
+html[data-skin="weekly-expiry"] .brand-logo {
+  background: #231f1a;
+  color: #f4c9b9;
+}
+html[data-skin="weekly-expiry"] .page-head h1,
+html[data-skin="weekly-expiry"] .panel-title,
+html[data-skin="weekly-expiry"] .side-card h2 {
+  font-family: "FangSong", "STFangsong", "Songti SC", serif;
+  letter-spacing: 0.035em;
+}
+html[data-skin="weekly-expiry"] .pill,
+html[data-skin="weekly-expiry"] .badge {
+  border-radius: 2px;
+  letter-spacing: 0.04em;
+}
+html[data-skin="weekly-expiry"] .panel {
+  border-top: 3px solid rgb(166 58 43 / 62%);
+}
+html[data-skin="weekly-expiry"] .side-link.router-link-active {
+  background: #f4ddd6;
+  color: #7f291d;
+}
+
+/* ============ D / 留白：冷白、钴蓝、蓝图 ============ */
+html[data-skin="weekly-blank"] {
+  --bg: #f6f6f1;
+  --surface: #ffffff;
+  --surface-2: #f0f0e9;
+  --border: #e0e0d8;
+  --border-strong: #c9c9bf;
+  --text: #111216;
+  --muted: #65656a;
+  --muted-2: #85858a;
+  --accent: #2547ff;
+  --accent-strong: #1934c7;
+  --accent-text: #ffffff;
+  --accent-weak: #e3e7ff;
+  --radius: 3px;
+  --radius-sm: 2px;
+  --shadow: 0 1px 0 rgb(17 18 22 / 6%), 0 10px 24px rgb(17 18 22 / 5%);
+}
+html[data-skin="weekly-blank"] body {
+  background-color: #f6f6f1;
+  background-image:
+    linear-gradient(rgb(37 71 255 / 4%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(37 71 255 / 4%) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html[data-skin="weekly-blank"] .topbar-b {
+  background: #ffffff;
+  border-bottom: 1px solid #2547ff;
+}
+html[data-skin="weekly-blank"] .brand-logo {
+  background: #2547ff;
+  color: #ffffff;
+  border-radius: 2px;
+}
+html[data-skin="weekly-blank"] .page-crumb,
+html[data-skin="weekly-blank"] .field-label,
+html[data-skin="weekly-blank"] .side-title {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html[data-skin="weekly-blank"] .page-head h1,
+html[data-skin="weekly-blank"] .panel-title {
+  letter-spacing: -0.01em;
+}
+html[data-skin="weekly-blank"] .panel {
+  border-color: #d8d8cf;
+}
+html[data-skin="weekly-blank"] a:focus-visible,
+html[data-skin="weekly-blank"] button:focus-visible,
+html[data-skin="weekly-blank"] input:focus-visible {
+  outline: 2px solid #2547ff;
+  outline-offset: 2px;
+}
+
+/* ============ E / 晾晒：天空、奶油、珊瑚 ============ */
+html[data-skin="weekly-dry"] {
+  --bg: #f7f3e9;
+  --surface: #fffdf6;
+  --surface-2: #eef5f5;
+  --border: #e4ddce;
+  --border-strong: #cbc0ad;
+  --text: #1c2626;
+  --muted: #63706d;
+  --muted-2: #87908b;
+  --accent: #d95335;
+  --accent-strong: #b43d25;
+  --accent-text: #fffaf1;
+  --accent-weak: #fbe5dc;
+  --radius: 16px;
+  --radius-sm: 11px;
+  --shadow: 0 1px 2px rgb(42 53 51 / 7%), 0 16px 34px rgb(42 53 51 / 7%);
+}
+html[data-skin="weekly-dry"] body {
+  background:
+    radial-gradient(circle at 92% -6%, #f6d986 0, rgb(246 217 134 / 22%) 18%, transparent 42%),
+    linear-gradient(180deg, #eaf4f6 0%, #f7f3e9 54%, #fbf6ea 100%);
+}
+html[data-skin="weekly-dry"] .topbar-b {
+  background: #eaf4f6;
+  border-bottom: 1px solid #d3e3e4;
+}
+html[data-skin="weekly-dry"] .brand-logo {
+  background: #d95335;
+  color: #fff7ea;
+  border-radius: 999px;
+}
+html[data-skin="weekly-dry"] .page-head h1,
+html[data-skin="weekly-dry"] .panel-title {
+  letter-spacing: -0.015em;
+}
+html[data-skin="weekly-dry"] .side-link.router-link-active {
+  background: #fbe5dc;
+  color: #b43d25;
+}
+html[data-skin="weekly-dry"] #carp2-skin-stage::after {
+  content: "";
+  position: absolute;
+  right: -12vw;
+  top: -18vw;
+  width: 54vw;
+  height: 54vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(246 217 134 / 24%), transparent 66%);
+  filter: blur(4px);
+}
+
+/* ============ F / 电台：夜台、奶油、琥珀 ============ */
+html[data-skin="weekly-radio"] {
+  --bg: #e9dfc6;
+  --surface: #f3ead6;
+  --surface-2: #ded1b6;
+  --border: #cfc0a1;
+  --border-strong: #b3a17d;
+  --text: #171a13;
+  --muted: #5f5e4d;
+  --muted-2: #7c7965;
+  --accent: #b9772a;
+  --accent-strong: #8f5719;
+  --accent-text: #1a160b;
+  --accent-weak: #f2d9ae;
+  --radius: 8px;
+  --radius-sm: 5px;
+  --shadow: 0 1px 2px rgb(23 26 19 / 10%), 0 16px 34px rgb(23 26 19 / 9%);
+}
+html[data-skin="weekly-radio"] body {
+  background:
+    radial-gradient(ellipse at 90% 4%, rgb(231 163 75 / 13%), transparent 42%),
+    #e9dfc6;
+}
+html[data-skin="weekly-radio"] .topbar-b {
+  background: #151710;
+  border-bottom: 1px solid #3a3524;
+  color: #e9dfc6;
+}
+html[data-skin="weekly-radio"] .topbar-b .brand-name,
+html[data-skin="weekly-radio"] .topbar-b .module-link,
+html[data-skin="weekly-radio"] .topbar-b .lang-link,
+html[data-skin="weekly-radio"] .topbar-b .icon {
+  color: #e9dfc6;
+}
+html[data-skin="weekly-radio"] .topbar-b .module-link:hover {
+  background: #2a2a1b;
+  color: #f6d9a4;
+}
+html[data-skin="weekly-radio"] .topbar-b .module-link.active {
+  background: rgb(231 163 75 / 16%);
+  color: #e7a34b;
+}
+html[data-skin="weekly-radio"] .topbar-b .top-search {
+  background: #23251a;
+  border-color: #4a432d;
+}
+html[data-skin="weekly-radio"] .topbar-b .top-search input {
+  color: #f0e6cd;
+}
+html[data-skin="weekly-radio"] .brand-logo {
+  background: #e7a34b;
+  color: #171a13;
+  border-radius: 999px;
+}
+html[data-skin="weekly-radio"] .page-head h1,
+html[data-skin="weekly-radio"] .panel-title {
+  font-family: "Arial Narrow", "Segoe UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.005em;
+  font-weight: 800;
+}
+html[data-skin="weekly-radio"] .page-crumb,
+html[data-skin="weekly-radio"] .field-label,
+html[data-skin="weekly-radio"] .side-title {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+html[data-skin="weekly-radio"] .panel {
+  border-top: 1px solid rgb(231 163 75 / 45%);
+}
+html[data-skin="weekly-radio"] .side-link.router-link-active {
+  background: #f2d9ae;
+  color: #8f5719;
+}
+
+/* ============ G / 生长：鼠尾草、深绿、陶土 ============ */
+html[data-skin="weekly-grow"] {
+  --bg: #eef0e4;
+  --surface: #f8f9f0;
+  --surface-2: #e3e8d7;
+  --border: #d3dac5;
+  --border-strong: #b7c2a8;
+  --text: #1b2a1e;
+  --muted: #5c6959;
+  --muted-2: #7c8878;
+  --accent: #3f6b46;
+  --accent-strong: #315437;
+  --accent-text: #f6f8ee;
+  --accent-weak: #dfe9d9;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgb(27 42 30 / 7%), 0 16px 34px rgb(27 42 30 / 7%);
+}
+html[data-skin="weekly-grow"] body {
+  background:
+    radial-gradient(ellipse at 90% 0%, #e2e7d2 0, transparent 46%),
+    #eef0e4;
+}
+html[data-skin="weekly-grow"] .topbar-b {
+  background: #e6ecd9;
+  border-bottom: 1px solid #c6d0b8;
+}
+html[data-skin="weekly-grow"] .brand-logo {
+  background: linear-gradient(135deg, #4f7d52, #2f5235);
+  color: #eef0e4;
+  border-radius: 999px;
+}
+html[data-skin="weekly-grow"] .page-head h1,
+html[data-skin="weekly-grow"] .panel-title {
+  letter-spacing: -0.01em;
+}
+html[data-skin="weekly-grow"] .side-link.router-link-active {
+  background: #dfe9d9;
+  color: #315437;
+}
+
+/* ============ 深色模式：保留各套自己的色相 ============ */
+html[data-skin="weekly-drawer"][data-mode="dark"] {
+  --bg: #151a16;
+  --surface: #1d241f;
+  --surface-2: #232c26;
+  --border: #354036;
+  --border-strong: #495548;
+  --text: #eee8d8;
+  --muted: #aab1a6;
+  --muted-2: #8f978d;
+  --accent: #c69a5b;
+  --accent-strong: #d4aa6b;
+  --accent-text: #20180c;
+  --accent-weak: #3b3528;
+}
+html[data-skin="weekly-drawer"][data-mode="dark"] body {
+  background: radial-gradient(ellipse at 84% 3%, #232b22, transparent 46%), #151a16;
+}
+html[data-skin="weekly-drawer"][data-mode="dark"] .topbar-b {
+  background: #1a211b;
+  border-bottom-color: #3b3323;
+}
+html[data-skin="weekly-harbor"][data-mode="dark"] {
+  --bg: #071318;
+  --surface: #0d1c22;
+  --surface-2: #11272c;
+  --border: #1e3a40;
+  --border-strong: #2e5050;
+  --text: #e3ece5;
+  --muted: #9db2ad;
+  --muted-2: #809691;
+  --accent: #e7a34b;
+  --accent-strong: #f0b867;
+  --accent-text: #17120a;
+  --accent-weak: #2b342b;
+}
+html[data-skin="weekly-harbor"][data-mode="dark"] body {
+  background: radial-gradient(ellipse at 78% -8%, rgb(231 163 75 / 10%), transparent 50%), #071318;
+}
+html[data-skin="weekly-expiry"][data-mode="dark"] {
+  --bg: #171512;
+  --surface: #211e18;
+  --surface-2: #29251e;
+  --border: #3a342a;
+  --border-strong: #514839;
+  --text: #f0eadc;
+  --muted: #b4ab9b;
+  --muted-2: #948b7c;
+  --accent: #d3715e;
+  --accent-strong: #e48773;
+  --accent-text: #1b1210;
+  --accent-weak: #3d2a25;
+}
+html[data-skin="weekly-expiry"][data-mode="dark"] body {
+  background: radial-gradient(ellipse at 94% 8%, #2a241c, transparent 42%), #171512;
+}
+html[data-skin="weekly-expiry"][data-mode="dark"] .topbar-b {
+  background: #191612;
+  border-bottom-color: #6f3c32;
+}
+html[data-skin="weekly-blank"][data-mode="dark"] {
+  --bg: #111214;
+  --surface: #181a1e;
+  --surface-2: #1f2227;
+  --border: #2b2e35;
+  --border-strong: #41454e;
+  --text: #eceef2;
+  --muted: #a3a6ae;
+  --muted-2: #7d818a;
+  --accent: #7f95ff;
+  --accent-strong: #a3b3ff;
+  --accent-text: #0d1020;
+  --accent-weak: #242c54;
+}
+html[data-skin="weekly-blank"][data-mode="dark"] body {
+  background-color: #111214;
+  background-image:
+    linear-gradient(rgb(127 149 255 / 5%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(127 149 255 / 5%) 1px, transparent 1px);
+}
+html[data-skin="weekly-blank"][data-mode="dark"] .topbar-b {
+  background: #15171b;
+  border-bottom-color: #7f95ff;
+}
+html[data-skin="weekly-dry"][data-mode="dark"] {
+  --bg: #141b1b;
+  --surface: #1d2626;
+  --surface-2: #22302f;
+  --border: #324341;
+  --border-strong: #4b605d;
+  --text: #eef2ea;
+  --muted: #a7b7b2;
+  --muted-2: #839590;
+  --accent: #ef8a6e;
+  --accent-strong: #ffa78e;
+  --accent-text: #20100a;
+  --accent-weak: #3e2b26;
+}
+html[data-skin="weekly-dry"][data-mode="dark"] body {
+  background: radial-gradient(circle at 92% -6%, rgb(246 217 134 / 8%), transparent 36%), #141b1b;
+}
+html[data-skin="weekly-dry"][data-mode="dark"] .topbar-b {
+  background: #182322;
+  border-bottom-color: #2e3d3b;
+}
+html[data-skin="weekly-radio"][data-mode="dark"] {
+  --bg: #10120d;
+  --surface: #191b13;
+  --surface-2: #22251a;
+  --border: #373829;
+  --border-strong: #55543a;
+  --text: #eee6cf;
+  --muted: #b7ad91;
+  --muted-2: #928a72;
+  --accent: #e7a34b;
+  --accent-strong: #f2b96c;
+  --accent-text: #17120a;
+  --accent-weak: #3a3221;
+}
+html[data-skin="weekly-radio"][data-mode="dark"] body {
+  background: radial-gradient(ellipse at 92% 4%, rgb(231 163 75 / 10%), transparent 38%), #10120d;
+}
+html[data-skin="weekly-radio"][data-mode="dark"] .topbar-b {
+  background: #191b13;
+  border-bottom-color: #6a5a2e;
+}
+html[data-skin="weekly-grow"][data-mode="dark"] {
+  --bg: #10160f;
+  --surface: #182015;
+  --surface-2: #1f291b;
+  --border: #303c2a;
+  --border-strong: #47563c;
+  --text: #e9eedd;
+  --muted: #a4b09b;
+  --muted-2: #7f8e77;
+  --accent: #b9cf9d;
+  --accent-strong: #cedeaf;
+  --accent-text: #12180d;
+  --accent-weak: #2b3825;
+}
+html[data-skin="weekly-grow"][data-mode="dark"] body {
+  background: radial-gradient(ellipse at 90% 0%, #1c2718, transparent 46%), #10160f;
+}
+html[data-skin="weekly-grow"][data-mode="dark"] .topbar-b {
+  background: #141c12;
+  border-bottom-color: #2d3a27;
+}
+
+/* system 模式的深色跟随（选择器与显式 dark 保持一致，避免系统深色时皮肤变浅） */
+@media (prefers-color-scheme: dark) {
+  html[data-skin="weekly-drawer"][data-mode="system"] {
+    --bg: #151a16;
+    --surface: #1d241f;
+    --surface-2: #232c26;
+    --border: #354036;
+    --border-strong: #495548;
+    --text: #eee8d8;
+    --muted: #aab1a6;
+    --accent: #c69a5b;
+    --accent-strong: #d4aa6b;
+    --accent-text: #20180c;
+    --accent-weak: #3b3528;
+  }
+  html[data-skin="weekly-harbor"][data-mode="system"] {
+    --bg: #071318;
+    --surface: #0d1c22;
+    --surface-2: #11272c;
+    --border: #1e3a40;
+    --border-strong: #2e5050;
+    --text: #e3ece5;
+    --muted: #9db2ad;
+    --accent: #e7a34b;
+    --accent-strong: #f0b867;
+    --accent-text: #17120a;
+    --accent-weak: #2b342b;
+  }
+  html[data-skin="weekly-expiry"][data-mode="system"] {
+    --bg: #171512;
+    --surface: #211e18;
+    --surface-2: #29251e;
+    --border: #3a342a;
+    --border-strong: #514839;
+    --text: #f0eadc;
+    --muted: #b4ab9b;
+    --accent: #d3715e;
+    --accent-strong: #e48773;
+    --accent-text: #1b1210;
+    --accent-weak: #3d2a25;
+  }
+  html[data-skin="weekly-blank"][data-mode="system"] {
+    --bg: #111214;
+    --surface: #181a1e;
+    --surface-2: #1f2227;
+    --border: #2b2e35;
+    --border-strong: #41454e;
+    --text: #eceef2;
+    --muted: #a3a6ae;
+    --accent: #7f95ff;
+    --accent-strong: #a3b3ff;
+    --accent-text: #0d1020;
+    --accent-weak: #242c54;
+  }
+  html[data-skin="weekly-dry"][data-mode="system"] {
+    --bg: #141b1b;
+    --surface: #1d2626;
+    --surface-2: #22302f;
+    --border: #324341;
+    --border-strong: #4b605d;
+    --text: #eef2ea;
+    --muted: #a7b7b2;
+    --accent: #ef8a6e;
+    --accent-strong: #ffa78e;
+    --accent-text: #20100a;
+    --accent-weak: #3e2b26;
+  }
+  html[data-skin="weekly-radio"][data-mode="system"] {
+    --bg: #10120d;
+    --surface: #191b13;
+    --surface-2: #22251a;
+    --border: #373829;
+    --border-strong: #55543a;
+    --text: #eee6cf;
+    --muted: #b7ad91;
+    --accent: #e7a34b;
+    --accent-strong: #f2b96c;
+    --accent-text: #17120a;
+    --accent-weak: #3a3221;
+  }
+  html[data-skin="weekly-grow"][data-mode="system"] {
+    --bg: #10160f;
+    --surface: #182015;
+    --surface-2: #1f291b;
+    --border: #303c2a;
+    --border-strong: #47563c;
+    --text: #e9eedd;
+    --muted: #a4b09b;
+    --accent: #b9cf9d;
+    --accent-strong: #cedeaf;
+    --accent-text: #12180d;
+    --accent-weak: #2b3825;
+  }
+  html[data-skin="weekly-drawer"][data-mode="system"] body {
+    background: radial-gradient(ellipse at 84% 3%, #232b22, transparent 46%), #151a16;
+  }
+  html[data-skin="weekly-drawer"][data-mode="system"] .topbar-b {
+    background: #1a211b;
+    border-bottom-color: #3b3323;
+  }
+  html[data-skin="weekly-harbor"][data-mode="system"] body {
+    background: radial-gradient(ellipse at 78% -8%, rgb(231 163 75 / 10%), transparent 50%), #071318;
+  }
+  html[data-skin="weekly-expiry"][data-mode="system"] body {
+    background: radial-gradient(ellipse at 94% 8%, #2a241c, transparent 42%), #171512;
+  }
+  html[data-skin="weekly-expiry"][data-mode="system"] .topbar-b {
+    background: #191612;
+    border-bottom-color: #6f3c32;
+  }
+  html[data-skin="weekly-blank"][data-mode="system"] body {
+    background-color: #111214;
+    background-image:
+      linear-gradient(rgb(127 149 255 / 5%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(127 149 255 / 5%) 1px, transparent 1px);
+  }
+  html[data-skin="weekly-blank"][data-mode="system"] .topbar-b {
+    background: #15171b;
+    border-bottom-color: #7f95ff;
+  }
+  html[data-skin="weekly-dry"][data-mode="system"] body {
+    background: radial-gradient(circle at 92% -6%, rgb(246 217 134 / 8%), transparent 36%), #141b1b;
+  }
+  html[data-skin="weekly-dry"][data-mode="system"] .topbar-b {
+    background: #182322;
+    border-bottom-color: #2e3d3b;
+  }
+  html[data-skin="weekly-radio"][data-mode="system"] body {
+    background: radial-gradient(ellipse at 92% 4%, rgb(231 163 75 / 10%), transparent 38%), #10120d;
+  }
+  html[data-skin="weekly-radio"][data-mode="system"] .topbar-b {
+    background: #191b13;
+    border-bottom-color: #6a5a2e;
+  }
+  html[data-skin="weekly-grow"][data-mode="system"] body {
+    background: radial-gradient(ellipse at 90% 0%, #1c2718, transparent 46%), #10160f;
+  }
+  html[data-skin="weekly-grow"][data-mode="system"] .topbar-b {
+    background: #141c12;
+    border-bottom-color: #2d3a27;
+  }
+}
+
+/* C：文件页右下角一枚不抢眼的过期章 */
+html[data-skin="weekly-expiry"] #carp2-skin-stage::after {
+  content: "NO EXPIRY";
+  position: fixed;
+  right: 44px;
+  bottom: 40px;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(179, 35, 35, 0.22);
+  border-radius: 50%;
+  color: rgba(179, 35, 35, 0.32);
+  font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-align: center;
+  transform: rotate(-14deg);
+  box-shadow: inset 0 0 0 1px rgba(179, 35, 35, 0.08);
+  animation: weekly-stamp 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* F：文件页右下角一盏很轻的 ON AIR 灯 */
+html[data-skin="weekly-radio"] #carp2-skin-stage::after {
+  content: "";
+  position: fixed;
+  right: 42px;
+  bottom: 38px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e0533f;
+  box-shadow: 0 0 0 6px rgba(224, 83, 63, 0.1), 0 0 18px rgba(224, 83, 63, 0.6);
+  animation: weekly-onair 2.4s ease-in-out infinite;
+}
+
+@keyframes weekly-stamp {
+  from { opacity: 0; transform: rotate(-14deg) scale(1.8); }
+  to { opacity: 1; transform: rotate(-14deg) scale(1); }
+}
+
+@keyframes weekly-onair {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin^="weekly-"] #carp2-skin-stage::before,
+  html[data-skin^="weekly-"] #carp2-skin-stage::after {
+    animation: none;
+  }
+}

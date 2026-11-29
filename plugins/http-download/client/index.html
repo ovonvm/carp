@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>离线下载</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="host.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="plugin-shell">
+      <header class="plugin-head">
+        <div>
+          <h1>离线下载</h1>
+          <p class="plugin-sub">把 HTTP 链接交给服务器抓取，完成后自动存进你的网盘。关掉页面也会继续下载。</p>
+        </div>
+        <button class="btn ghost small" id="refresh" type="button">刷新</button>
+      </header>
+
+      <div class="quota-row">
+        <span class="quota-main" id="quota">正在读取空间信息…</span>
+        <span class="quota-sub" id="limits"></span>
+      </div>
+
+      <section class="alert" id="alert" hidden></section>
+
+      <form class="add-card" id="addForm">
+        <div class="field url-field">
+          <label for="url">下载链接</label>
+          <input id="url" type="url" inputmode="url" placeholder="https://example.com/file.zip" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field dir-field">
+          <label for="dir">保存到</label>
+          <input id="dir" type="text" placeholder="downloads" autocomplete="off" spellcheck="false" />
+        </div>
+        <button class="btn primary add-btn" id="addBtn" type="submit">开始下载</button>
+      </form>
+      <p class="hint">支持 http / https；目录相对文件根，默认 downloads。</p>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>下载任务</h2>
+          <span class="muted" id="count">暂无任务</span>
+        </div>
+        <p class="state" id="loading">正在加载任务…</p>
+        <p class="state" id="empty" hidden>还没有下载任务。把上面的链接粘进来，点「开始下载」。</p>
+        <div class="tasks" id="tasks"></div>
+      </section>
+
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

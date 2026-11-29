@@ -1,0 +1,25 @@
+{
+  "id": "qbt-download",
+  "name": "qBittorrent 下载",
+  "version": "1.0.3",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "把磁力/种子提交到已配置的 qBittorrent，并在 carp2 内查看与管理下载任务",
+  "author": "carp2",
+  "server": "server/index.mjs",
+  "permissions": [
+    "http:route",
+    "fs:read",
+    "fs:write"
+  ],
+  "client": {
+    "entry": "client/index.html",
+    "nav": [
+      {
+        "path": "client/index.html",
+        "label": "P2P下载",
+        "placement": "sidebar"
+      }
+    ]
+  },
+  "defaultEnabled": false
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>压缩包预览</title>
+    <script src="../../theme.js"></script>
+    <link rel="stylesheet" href="viewer.css?v=1.1.2" />
+  </head>
+  <body>
+    <header>
+      <strong id="name">压缩包预览</strong>
+      <span class="meta" id="meta"></span>
+      <button id="close" type="button" aria-label="关闭预览">关闭</button>
+    </header>
+    <div id="wrap">
+      <p class="note" id="note">正在读取…</p>
+      <div class="archive-layout">
+        <ul class="entries" id="entries" hidden></ul>
+        <div class="entry-preview" id="entry-preview" hidden></div>
+      </div>
+      <p class="error" id="error" hidden></p>
+    </div>
+    <script src="vendor/viewer.js?v=1.1.3"></script>
+  </body>
+</html>

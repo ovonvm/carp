@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>__SITE_NAME__ · 先回自己的港口</title>
+<meta name="description" content="外面很大，先回自己的港口。夜里有一盏灯，不问来处。">
+<style>
+  :root{
+    --night:#060f16;
+    --night-2:#08161e;
+    --deep:#0a2028;
+    --sea:#0c2b33;
+    --fog:#a9c4c0;
+    --paper:#e9e4d6;
+    --muted:#7e9a98;
+    --dim:rgba(169,196,192,.36);
+    --line:rgba(169,196,192,.16);
+    --lamp:#f5c87e;
+    --lamp-2:#ffe3b0;
+    --coral:#cf7058;
+    --serif:"Songti SC","STSong","SimSun",Georgia,serif;
+    --sans:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;
+    --mono:"Consolas","SFMono-Regular",monospace;
+    --ease:cubic-bezier(.19,1,.22,1);
+    --gut:clamp(22px,4vw,52px);
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth;overflow-x:clip}
+  body{margin:0;background:var(--night);color:var(--paper);font-family:var(--sans);font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased;overflow-x:clip}
+  body::after{content:"";position:fixed;inset:0;z-index:30;pointer-events:none;opacity:.22;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.26'/%3E%3C/svg%3E")}
+  a{color:inherit}
+  img,svg{display:block}
+  ::selection{background:var(--lamp);color:var(--night)}
+  .shell{width:min(1240px,calc(100% - var(--gut)*2));margin-inline:auto;position:relative;z-index:3}
+  .mono{font-family:var(--mono);letter-spacing:.18em;text-transform:uppercase}
+  .skip{position:absolute;left:16px;top:-80px;z-index:99;background:var(--lamp);color:var(--night);padding:10px 18px;text-decoration:none}
+  .skip:focus{top:16px}
+  :focus-visible{outline:2px solid var(--lamp);outline-offset:4px}
+
+  /* ---------- nav ---------- */
+  .nav{position:relative;z-index:10;border-bottom:1px solid var(--line)}
+  .nav-in{height:82px;display:flex;align-items:center;justify-content:space-between;gap:26px}
+  .brand{display:flex;align-items:center;gap:13px;text-decoration:none}
+  .brand svg{width:32px;height:32px;color:var(--lamp)}
+  .brand b{font-family:var(--serif);font-size:22px;font-weight:400;letter-spacing:.08em;line-height:1}
+  .brand small{display:block;margin-top:7px;font-family:var(--mono);font-size:8px;letter-spacing:.28em;color:var(--muted)}
+  .nav-links{display:flex;align-items:center;gap:clamp(18px,2.6vw,38px);font-size:13px;color:var(--fog)}
+  .nav-links a{text-decoration:none;position:relative;padding:6px 0}
+  .nav-links a:not(.enter)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--lamp);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease)}
+  .nav-links a:not(.enter):hover::after{transform:scaleX(1)}
+  .enter{display:inline-flex;align-items:center;gap:10px;padding:9px 16px;border:1px solid rgba(245,200,126,.48);color:var(--lamp)!important;text-decoration:none;font-family:var(--mono);font-size:10px;letter-spacing:.16em;transition:background .35s,color .35s}
+  .enter:hover{background:var(--lamp);color:var(--night)!important}
+  .enter svg{width:13px;height:13px}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;min-height:calc(100svh - 82px);overflow:hidden;isolation:isolate}
+  .hero::before{content:"";position:absolute;inset:0;z-index:0;background:
+    radial-gradient(58% 46% at 71% 38%,rgba(19,57,65,.85),transparent 72%),
+    radial-gradient(80% 60% at 50% 110%,rgba(11,42,48,.9),transparent 70%),
+    linear-gradient(180deg,#050d13 0%,#07141b 55%,#061116 100%)}
+  .stars{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+  .star{position:absolute;width:2px;height:2px;border-radius:50%;background:#dfeee8;opacity:.55;animation:twinkle var(--dur,5s) ease-in-out infinite;animation-delay:var(--delay,0s)}
+  .star.big{width:3px;height:3px;box-shadow:0 0 8px rgba(223,238,232,.7)}
+  @keyframes twinkle{0%,100%{opacity:.14;transform:scale(.8)}50%{opacity:.9;transform:scale(1.15)}}
+  .hero-inner{position:relative;z-index:4;min-height:calc(100svh - 82px);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(360px,.95fr);align-items:center;gap:clamp(20px,3vw,40px);padding-top:clamp(30px,4vh,54px);padding-bottom:clamp(58px,8vh,92px)}
+  .kicker{display:flex;align-items:center;gap:14px;margin:0 0 28px;font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--muted)}
+  .kicker::before{content:"";width:38px;height:1px;background:var(--lamp);opacity:.75}
+  .hero h1{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(54px,6.9vw,96px);line-height:1.1;letter-spacing:-.045em}
+  .hero h1 .line{display:block;overflow:hidden;padding-bottom:.08em}
+  .hero h1 .line>span{display:block;transform:translateY(112%);transition:transform 1.35s var(--ease)}
+  .hero h1 .line:nth-child(2)>span{transition-delay:.12s}
+  body.loaded .hero h1 .line>span{transform:translateY(0)}
+  .hero h1 em{font-style:normal;color:var(--lamp);position:relative;white-space:nowrap}
+  .hero h1 em::after{content:"";position:absolute;left:2%;right:0;bottom:.06em;height:1px;background:linear-gradient(90deg,var(--lamp),transparent);transform:scaleX(0);transform-origin:left;transition:transform 1.2s var(--ease) .8s}
+  body.loaded .hero h1 em::after{transform:scaleX(1)}
+  .lede{max-width:30em;margin:30px 0 0;font-size:clamp(14px,1.1vw,16px);line-height:2.1;color:var(--fog);opacity:.82}
+  .actions{display:flex;align-items:center;gap:26px;flex-wrap:wrap;margin-top:38px}
+  .cta{display:inline-flex;align-items:center;gap:16px;padding:15px 24px;background:var(--lamp);color:#13232a;text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.14em;box-shadow:0 0 0 1px rgba(245,200,126,.3),0 18px 50px -22px rgba(245,200,126,.55);transition:transform .4s var(--ease),box-shadow .4s,background .4s}
+  .cta:hover{transform:translateY(-2px);background:var(--lamp-2);box-shadow:0 0 0 1px rgba(245,200,126,.5),0 24px 60px -22px rgba(245,200,126,.7)}
+  .cta svg{width:16px;height:16px;transition:transform .4s var(--ease)}
+  .cta:hover svg{transform:translateX(4px)}
+  .quiet{font-size:12px;color:var(--fog);text-decoration:none;border-bottom:1px solid var(--dim);padding-bottom:4px;transition:color .3s,border-color .3s}
+  .quiet:hover{color:var(--lamp);border-color:var(--lamp)}
+  .hero-meta{display:flex;align-items:center;gap:10px;margin:30px 0 0;font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:rgba(169,196,192,.55)}
+  .hero-meta i{width:5px;height:5px;border-radius:50%;background:var(--lamp);box-shadow:0 0 10px var(--lamp);animation:beacon 3.6s ease-in-out infinite}
+  @keyframes beacon{0%,100%{opacity:.4}50%{opacity:1}}
+  .scroll-cue{position:absolute;left:50%;bottom:22px;z-index:5;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font-family:var(--mono);font-size:8px;letter-spacing:.24em;color:rgba(169,196,192,.4)}
+  .scroll-cue span{width:1px;height:38px;background:linear-gradient(180deg,transparent,var(--lamp));animation:drop 2.8s ease-in-out infinite}
+  @keyframes drop{0%,100%{transform:scaleY(.35);transform-origin:top;opacity:.3}50%{transform:scaleY(1);opacity:.9}}
+
+  /* ---------- harbor scene ---------- */
+  .harbor{position:relative;height:clamp(480px,66vh,620px);min-width:0;z-index:2}
+  .hero > .sea{position:absolute;left:0;right:0;bottom:0;height:31%;z-index:2;background:linear-gradient(180deg,rgba(6,18,24,0) 0%,rgba(9,32,40,.88) 14%,#082128 46%,#061419 100%);pointer-events:none}
+  .hero > .sea::before{content:"";position:absolute;left:-10%;right:-10%;top:12%;height:70%;background:radial-gradient(ellipse at 82% 40%,rgba(245,200,126,.10),transparent 58%),radial-gradient(ellipse at 20% 80%,rgba(70,120,124,.10),transparent 60%);opacity:.9}
+  .hero > .sea::after{content:"";position:absolute;left:-10%;right:-10%;top:32%;height:1px;background:linear-gradient(90deg,transparent,rgba(245,200,126,.3),rgba(169,196,192,.16),transparent);filter:blur(.4px);animation:drift 34s linear infinite reverse}
+  @keyframes drift{to{transform:translateX(118px)}}
+  .hero > .horizon{position:absolute;left:0;right:0;bottom:31%;height:1px;background:linear-gradient(90deg,transparent,rgba(169,196,192,.26),transparent);z-index:1}
+  .beam{position:absolute;left:52px;top:65px;width:920px;height:920px;margin-left:-460px;margin-top:-460px;background:conic-gradient(from 196deg at 50% 50%,transparent 0 19deg,rgba(255,218,158,.26) 23deg,rgba(255,218,158,.08) 31deg,transparent 36deg 360deg);mix-blend-mode:screen;filter:blur(3px);animation:sweep 24s linear infinite;will-change:transform;z-index:0;pointer-events:none}
+  @keyframes sweep{to{transform:rotate(360deg)}}
+  .beam::after{content:"";position:absolute;inset:44%;border-radius:50%;background:radial-gradient(circle,rgba(255,230,186,.8),transparent 70%)}
+  .lighthouse{position:absolute;right:17%;bottom:22%;width:104px;height:320px;z-index:5}
+  .lighthouse::after{content:"";position:absolute;left:-30px;bottom:-16px;width:164px;height:34px;border-radius:50%;background:radial-gradient(ellipse at 50% 34%,#13252a,#040c10 72%);box-shadow:0 14px 30px rgba(0,0,0,.55);z-index:0}
+  .tower{position:absolute;bottom:0;left:24px;width:56px;height:224px;clip-path:polygon(28% 0,72% 0,100% 100%,0 100%);background:repeating-linear-gradient(180deg,#d8c8aa 0 24px,#9a4438 24px 38px);overflow:hidden;filter:drop-shadow(0 18px 20px rgba(0,0,0,.45));z-index:1}
+  .tower::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.4),transparent 42%,rgba(255,234,196,.24) 68%,rgba(0,0,0,.3))}
+  .tower::before{content:"";position:absolute;left:50%;bottom:-18px;width:14px;height:100%;transform:translateX(-50%);background:linear-gradient(90deg,rgba(0,0,0,.22),transparent,rgba(0,0,0,.22))}
+  .lamp-room{position:absolute;left:18px;top:44px;width:68px;height:42px;border:2px solid #16262b;background:linear-gradient(180deg,#ffe9bd,#f6c079);box-shadow:0 0 26px rgba(255,209,135,.7),0 0 80px rgba(255,193,106,.4);z-index:2}
+  .lamp-room::before{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);border-radius:50%;background:#fff6da;box-shadow:0 0 18px #fff0c8,0 0 46px rgba(255,208,128,.9);animation:glow 4s ease-in-out infinite}
+  .lamp-room::after{content:"";position:absolute;left:-12px;right:-12px;top:-9px;height:5px;background:#152428;border-radius:2px}
+  @keyframes glow{0%,100%{opacity:.7;transform:translate(-50%,-50%) scale(.86)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}}
+  .roof{position:absolute;left:15px;top:22px;width:74px;height:26px;clip-path:polygon(50% 0,100% 100%,0 100%);background:#132328;z-index:3}
+  .roof::after{content:"";position:absolute;left:50%;top:-12px;width:1px;height:14px;background:var(--lamp);opacity:.8}
+  .gallery{position:absolute;left:10px;top:84px;width:84px;height:5px;background:#132328;z-index:3;box-shadow:0 8px 0 -2px #132328}
+  .base{position:absolute;left:8px;bottom:-8px;width:88px;height:18px;background:#0a171c;clip-path:polygon(6% 0,94% 0,100% 100%,0 100%);z-index:4}
+  .cliff{position:absolute;right:-4%;bottom:2%;width:56%;height:22%;z-index:4;background:linear-gradient(180deg,#0b1b20,#040c10);clip-path:polygon(0 62%,12% 48%,24% 56%,38% 36%,52% 46%,64% 28%,78% 40%,90% 24%,100% 34%,100% 100%,0 100%)}
+  .cliff::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(245,200,126,.10),transparent 55%)}
+  .boat{position:absolute;right:47%;bottom:31.5%;width:64px;height:26px;z-index:3;animation:bob 7s ease-in-out infinite;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}
+  .boat::before{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:#050f13;clip-path:polygon(0 0,100% 0,84% 100%,18% 100%)}
+  .boat::after{content:"";position:absolute;left:31px;bottom:6px;width:1px;height:30px;background:#050f13}
+  .boat i{position:absolute;left:31px;top:-1px;width:1px;height:8px;border-top:1px solid #050f13;border-right:1px solid #050f13;transform:skewX(-24deg)}
+  .boat b{position:absolute;right:29px;top:5px;width:3px;height:3px;border-radius:50%;background:var(--lamp-2);box-shadow:0 0 9px var(--lamp)}
+  @keyframes bob{0%,100%{transform:translateY(0) rotate(-.7deg)}50%{transform:translateY(5px) rotate(.8deg)}}
+  .coord{position:absolute;right:2%;top:18%;z-index:6;text-align:right;font-family:var(--mono);font-size:8px;line-height:2;letter-spacing:.2em;color:rgba(169,196,192,.4)}
+  .depth{position:absolute;left:2%;bottom:2%;z-index:6;font-family:var(--mono);font-size:8px;letter-spacing:.22em;color:rgba(169,196,192,.34)}
+  .chart-note{position:absolute;left:1%;top:16%;z-index:6;width:112px;font-family:var(--mono);font-size:8px;line-height:1.9;letter-spacing:.1em;color:rgba(169,196,192,.4);text-align:left}
+  .chart-note::before{content:"";display:block;width:28px;height:1px;background:var(--lamp);margin-bottom:10px}
+
+  /* ---------- sections ---------- */
+  .section{position:relative;padding:clamp(88px,11vw,150px) 0}
+  .eyebrow{display:flex;align-items:center;gap:12px;margin:0 0 22px;font-family:var(--mono);font-size:9px;letter-spacing:.24em;color:var(--lamp);opacity:.8}
+  .eyebrow::before{content:"";width:24px;height:1px;background:var(--lamp)}
+  .section h2{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(34px,4.4vw,62px);line-height:1.28;letter-spacing:-.04em}
+  .section h2 em{font-style:normal;color:var(--lamp)}
+  .section-head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(240px,.85fr);gap:clamp(30px,6vw,90px);align-items:end;margin-bottom:clamp(46px,6vw,80px)}
+  .section-head p{margin:0 0 6px;font-size:13px;line-height:2;color:var(--muted);max-width:27em}
+  .log{border-top:1px solid var(--line)}
+  .log-list{border-top:1px solid var(--line)}
+  .log-row{display:grid;grid-template-columns:110px minmax(150px,.55fr) minmax(0,1.45fr) 150px;gap:clamp(18px,3vw,44px);align-items:center;padding:clamp(28px,3.6vw,44px) 0;border-bottom:1px solid var(--line);transition:background .4s,padding .4s}
+  .log-row:hover{background:linear-gradient(90deg,rgba(245,200,126,.045),transparent 70%)}
+  .log-time{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--muted)}
+  .log-time small{display:block;margin-top:6px;font-size:7px;letter-spacing:.2em;color:rgba(169,196,192,.32)}
+  .log-row h3{margin:0;font-family:var(--serif);font-size:clamp(24px,2.2vw,32px);font-weight:400;letter-spacing:.12em;color:var(--paper)}
+  .log-row p{margin:0;font-size:13px;line-height:1.95;color:var(--fog);opacity:.7}
+  .log-tag{justify-self:end;font-family:var(--mono);font-size:8px;letter-spacing:.16em;color:rgba(169,196,192,.42);border:1px solid var(--line);padding:5px 8px;white-space:nowrap}
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity 1s var(--ease),transform 1s var(--ease)}
+  .reveal.in{opacity:1;transform:none}
+
+  /* ---------- chart ---------- */
+  .chart{position:relative;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(8,22,30,.2),rgba(10,32,40,.55))}
+  .chart-in{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(34px,5vw,72px);align-items:center}
+  .chart-copy p{font-size:13.5px;line-height:2.05;color:var(--fog);opacity:.72;max-width:26em}
+  .chart-copy .note{margin-top:30px;display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:8px;letter-spacing:.18em;color:rgba(169,196,192,.45)}
+  .chart-copy .note::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--coral)}
+  .map{position:relative}
+  .map svg{width:100%;height:auto;overflow:visible}
+  .contour{fill:none;stroke:rgba(169,196,192,.14);stroke-width:1}
+  .contour.bold{stroke:rgba(169,196,192,.23)}
+  .route{fill:none;stroke:var(--lamp);stroke-width:1.6;stroke-dasharray:6 7;opacity:.9;stroke-dashoffset:600;transition:stroke-dashoffset 3.2s var(--ease) .3s}
+  .map.in .route{stroke-dashoffset:0}
+  .map-label{font-family:var(--mono);font-size:7.5px;letter-spacing:.14em;fill:rgba(233,228,214,.55)}
+  .map point{fill:var(--lamp)}
+  .map .ship-dot{fill:var(--lamp-2);filter:drop-shadow(0 0 6px rgba(245,200,126,.9))}
+  .map .ring{fill:none;stroke:rgba(245,200,126,.35);stroke-width:1}
+  .map .caption{display:flex;justify-content:space-between;margin-top:14px;font-family:var(--mono);font-size:8px;letter-spacing:.16em;color:rgba(169,196,192,.38)}
+
+  /* ---------- rules ---------- */
+  .rules .section-head{margin-bottom:clamp(40px,6vw,72px)}
+  .rule-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+  .rule{background:var(--night);padding:clamp(24px,3vw,40px);min-height:240px;display:flex;flex-direction:column;justify-content:space-between;transition:background .45s}
+  .rule:hover{background:#0a1a22}
+  .rule span{font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:rgba(169,196,192,.4)}
+  .rule h3{margin:44px 0 14px;font-family:var(--serif);font-weight:400;font-size:clamp(22px,2vw,29px);letter-spacing:.02em}
+  .rule p{margin:0;font-size:12.5px;line-height:1.95;color:var(--muted)}
+  .rule b{font-family:var(--serif);font-size:46px;font-weight:400;line-height:1;color:rgba(245,200,126,.18)}
+
+  /* ---------- final ---------- */
+  .final{position:relative;overflow:hidden;padding:clamp(100px,14vw,180px) 0;border-top:1px solid var(--line)}
+  .final::before{content:"";position:absolute;inset:0;background:radial-gradient(50% 80% at 74% 60%,rgba(245,200,126,.1),transparent 68%)}
+  .final-card{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.3fr) auto;gap:40px;align-items:end}
+  .final h2{font-family:var(--serif);font-weight:400;font-size:clamp(44px,6.4vw,92px);line-height:1.15;letter-spacing:-.05em;margin:0}
+  .final h2 em{font-style:normal;color:var(--lamp)}
+  .final p{max-width:32em;margin:24px 0 0;font-size:13px;line-height:2;color:var(--fog);opacity:.65}
+  .final-actions{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding-bottom:8px}
+  .final-actions .quiet{border:0;padding:0}
+  .final-actions .quiet::after{content:" →"}
+  .footer{border-top:1px solid var(--line);padding:30px 0 36px;font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:rgba(169,196,192,.34)}
+  .footer-in{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  .footer a{text-decoration:none;color:rgba(233,228,214,.6)}
+  .footer a:hover{color:var(--lamp)}
+
+  @media (max-width:980px){
+    .hero-inner{grid-template-columns:1fr;gap:10px;padding-top:46px;padding-bottom:80px}
+    .harbor{height:390px;margin-top:-10px}
+    .hero h1{font-size:clamp(48px,9.4vw,82px)}
+    .scroll-cue{display:none}
+    .chart-in{grid-template-columns:1fr;gap:40px}
+    .rule-grid{grid-template-columns:1fr}
+    .rule{min-height:0}
+    .rule h3{margin-top:26px}
+  }
+  @media (max-width:760px){
+    .nav-in{height:72px}
+    .nav-links a:not(.enter){display:none}
+    .hero{min-height:auto}
+    .hero-inner{min-height:auto;padding-bottom:52px}
+    .hero h1{font-size:clamp(42px,11.5vw,64px);line-height:1.14}
+    .lede{font-size:14px}
+    .actions{gap:18px;margin-top:30px}
+    .harbor{height:330px;margin-top:8px}
+    .lighthouse{right:12%;bottom:18%;transform:scale(.84);transform-origin:bottom center}
+    .beam{filter:blur(4px);opacity:.8}
+    .coord{top:10%;right:0}
+    .chart-note{display:none}
+    .section-head{grid-template-columns:1fr;gap:18px;align-items:start}
+    .log-row{grid-template-columns:74px minmax(0,1fr);gap:8px 18px;padding:26px 0}
+    .log-row h3{font-size:25px}
+    .log-row p{grid-column:2}
+    .log-tag{grid-column:2;justify-self:start;margin-top:8px}
+    .final-card{grid-template-columns:1fr;gap:34px;align-items:start}
+    .final h2{font-size:clamp(40px,11vw,60px)}
+    .footer-in{flex-direction:column;gap:14px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+    .reveal{opacity:1;transform:none}
+    .hero h1 .line>span{transform:none}
+    .map .route{stroke-dashoffset:0}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="nav">
+  <div class="shell nav-in">
+    <a class="brand" href="/" aria-label="__SITE_NAME__ 首页">
+      <svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 31V15l9-7 9 7v16M4 31h32M14 31v-9h8v9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 10v9M27 13h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      <span><b>__SITE_NAME__</b><small>NIGHT HARBOR</small></span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="#log">夜航日志</a>
+      <a href="#rules">港口规则</a>
+      <a class="enter" href="/login">进港
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h13M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="stars" id="stars" aria-hidden="true"></div>
+    <div class="sea" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+    <div class="hero-inner shell">
+      <div class="hero-copy">
+        <p class="kicker">写给把东西留给自己的人</p>
+        <h1>
+          <span class="line"><span>外面很大。</span></span>
+          <span class="line"><span>先回<em>自己的港口</em>。</span></span>
+        </h1>
+        <p class="lede">不是所有东西都要说给世界听。照片、合同、写到一半的信，停在一个安静的码头，就够了。</p>
+        <div class="actions">
+          <a class="cta" href="/login">进港，灯亮着
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h13M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="quiet" href="#log">先看看今晚的日志</a>
+        </div>
+        <p class="hero-meta"><i></i>潮汐有自己的时辰 · 灯有自己的耐心 · 船有自己的归期</p>
+      </div>
+
+      <div class="harbor" aria-hidden="true">
+        <div class="chart-note">NEAR WATERS<br>NO FIXED ROUTE</div>
+        <div class="coord">31°14′N<br>121°29′E</div>
+        <div class="boat"><b></b><i></i></div>
+        <div class="cliff"></div>
+        <div class="lighthouse">
+          <div class="beam"></div>
+          <div class="lamp-room"></div>
+          <div class="roof"></div>
+          <div class="gallery"></div>
+          <div class="tower"></div>
+          <div class="base"></div>
+        </div>
+        <div class="depth">DEPTH 12M · CALM</div>
+      </div>
+    </div>
+    <div class="scroll-cue"><span></span>向下 / 夜航日志</div>
+  </section>
+
+  <section class="log section" id="log">
+    <div class="shell">
+      <div class="section-head reveal">
+        <div>
+          <p class="eyebrow">NIGHT LOG / 夜航日志</p>
+          <h2>港口今晚只做<br><em>三件事</em>。</h2>
+        </div>
+        <p>它不评判你带了什么，也不问你为什么还留着。灯亮着，泊位空着，剩下的你自己来。</p>
+      </div>
+
+      <div class="log-list">
+        <article class="log-row reveal">
+          <div class="log-time">22:41<small>UTC +08</small></div>
+          <h3>灯</h3>
+          <p>港口的灯不负责指路，只负责让你知道：这里还有岸。你不需要被推荐去哪里。</p>
+          <span class="log-tag">BEACON / 01</span>
+        </article>
+        <article class="log-row reveal">
+          <div class="log-time">23:06<small>UTC +08</small></div>
+          <h3>岸</h3>
+          <p>岸不会跟着你走。你的文件夹、你的命名、你放东西的怪习惯，都留在原地。</p>
+          <span class="log-tag">SHORE / 02</span>
+        </article>
+        <article class="log-row reveal">
+          <div class="log-time">23:52<small>UTC +08</small></div>
+          <h3>船</h3>
+          <p>有些文件一年只回港一次。合同、体检报告、旧照片。它们不需要被想起，只需要在。</p>
+          <span class="log-tag">VESSEL / 03</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart section">
+    <div class="shell chart-in">
+      <div class="chart-copy reveal">
+        <p class="eyebrow">THE CHART / 海图</p>
+        <h2>这不是一张地图。<br>是<em>你放东西的地方</em>。</h2>
+        <p>从一盏灯出发，穿过自己的记忆，最后回到一个随时能靠岸的位置。海图不必标出所有航线，认得北极星就够了。</p>
+        <div class="note">航线只对你开放</div>
+      </div>
+      <div class="map reveal" id="map">
+        <svg viewBox="0 0 620 420" role="img" aria-label="一张手绘风格的手绘海图">
+          <defs>
+            <pattern id="grid" width="62" height="62" patternUnits="userSpaceOnUse">
+              <path d="M62 0H0V62" fill="none" stroke="rgba(169,196,192,.08)" stroke-width="1"/>
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="620" height="420" fill="url(#grid)"/>
+          <g class="contour">
+            <path d="M-20 82c86-32 129 19 192 3s97-54 169-25 135 22 188-11 100-24 132 3"/>
+            <path d="M-30 140c89-40 143 13 205-9s92-57 161-22 138 36 195 3 105-30 140-1"/>
+            <path d="M-20 206c98-32 140 22 215-3s101-45 164-13 124 27 181-7 101-28 137 2"/>
+            <path d="M-30 282c92-28 139 20 199-7s107-51 173-18 131 33 190-2 96-21 135 12"/>
+            <path d="M-20 352c81-26 136 17 201-5s104-44 172-12 129 27 185-6 97-16 127 10"/>
+          </g>
+          <g class="contour bold">
+            <path d="M78 330c-16-50 24-83 75-77s75 49 57 88-75 55-108 24-17-55 3-65"/>
+            <path d="M390 92c-7-24 16-41 42-36s36 26 27 44-35 28-51 13-20-28-9-34"/>
+            <path d="M296 226c-20-28 3-61 37-60s54 28 45 58-44 43-66 24-20-38-9-47"/>
+          </g>
+          <path id="route" class="route" d="M96 322c52-10 63-55 112-65 43-9 64 26 104 9 36-15 43-61 86-72 38-10 73 20 111 5 26-11 43-34 66-38"/>
+          <g font-family="Consolas,monospace">
+            <circle cx="96" cy="322" r="3" fill="#f5c87e"/>
+            <circle cx="96" cy="322" r="9" class="ring"/>
+            <text x="108" y="338" class="map-label">起点 / THIS SHORE</text>
+            <circle cx="575" cy="161" r="3" fill="#f5c87e"/>
+            <circle cx="575" cy="161" r="9" class="ring"/>
+            <text x="474" y="146" class="map-label">终点 / YOUR SHORE</text>
+            <text x="268" y="200" class="map-label">航道 / YOUR FOLDERS</text>
+            <text x="34" y="44" class="map-label">QUIET CHART · NO. 026</text>
+            <text x="512" y="398" class="map-label">SOUNDINGS IN FATHOMS</text>
+            <circle r="2.4" class="ship-dot">
+              <animateMotion dur="16s" repeatCount="indefinite" rotate="auto">
+                <mpath href="#route"/>
+              </animateMotion>
+            </circle>
+          </g>
+        </svg>
+        <div class="caption"><span>FIG. 01 — 手绘海图</span><span>NOT FOR NAVIGATION</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="rules section" id="rules">
+    <div class="shell">
+      <div class="section-head reveal">
+        <div>
+          <p class="eyebrow">HARBOR RULES / 港口规则</p>
+          <h2>港口不问你从哪来，<br>也不检查你<em>带了什么</em>。</h2>
+        </div>
+        <p>三条规矩，写在入口的木牌上。没有会员条款，也没有需要勾选的同意框。</p>
+      </div>
+      <div class="rule-grid">
+        <article class="rule reveal">
+          <span>RULE / 01</span>
+          <div><h3>不替你做决定。</h3><p>分类、命名、留不留，都是你。港口只提供泊位，不提供答案。</p></div>
+          <b>01</b>
+        </article>
+        <article class="rule reveal">
+          <span>RULE / 02</span>
+          <div><h3>不把你的货搬走。</h3><p>灯不问你从哪里来，也不问你带了什么。它只负责亮着。</p></div>
+          <b>02</b>
+        </article>
+        <article class="rule reveal">
+          <span>RULE / 03</span>
+          <div><h3>不关灯。</h3><p>没有会员到期，没有服务降级。只有你自己，能决定什么时候熄灯。</p></div>
+          <b>03</b>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="shell final-card">
+      <div class="reveal">
+        <h2>外面风大。<br>灯<em>一直亮着</em>。</h2>
+        <p>你随时可以回来。灯亮着，岸也一直在原地。</p>
+      </div>
+      <div class="final-actions reveal">
+        <a class="cta" href="/login">进入我的港口
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h13M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="quiet" href="/login">没有账号？替你看灯的人，会给你留一扇门。</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="shell footer-in">
+    <span>__SITE_NAME__ · 夜港 / 灯亮着，潮水自有方向</span>
+    <span><a href="/login">登录</a> &nbsp;·&nbsp; <a href="#main">回到甲板</a></span>
+  </div>
+</footer>
+
+<script>
+  document.documentElement.classList.remove("no-js");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  requestAnimationFrame(() => document.body.classList.add("loaded"));
+
+  // 星图
+  const stars = document.getElementById("stars");
+  if (stars && !reduce) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < 54; i++) {
+      const s = document.createElement("i");
+      s.className = "star" + (i % 9 === 0 ? " big" : "");
+      s.style.left = (Math.random() * 100).toFixed(2) + "%";
+      s.style.top = (Math.random() * 68).toFixed(2) + "%";
+      s.style.setProperty("--dur", (3 + Math.random() * 6).toFixed(2) + "s");
+      s.style.setProperty("--delay", (-Math.random() * 8).toFixed(2) + "s");
+      frag.appendChild(s);
+    }
+    stars.appendChild(frag);
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("in");
+      io.unobserve(entry.target);
+    });
+  }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+  // 鼠标轻微移动星层
+  if (!reduce && window.matchMedia("(pointer: fine)").matches) {
+    const starLayer = document.getElementById("stars");
+    const harbor = document.querySelector(".harbor");
+    window.addEventListener("pointermove", (event) => {
+      const x = event.clientX / window.innerWidth - 0.5;
+      const y = event.clientY / window.innerHeight - 0.5;
+      if (starLayer) starLayer.style.transform = `translate3d(${x * -10}px,${y * -8}px,0)`;
+      if (harbor) harbor.style.transform = `translate3d(${x * 5}px,${y * 4}px,0)`;
+    }, { passive: true });
+  }
+</script>
+</body>
+</html>

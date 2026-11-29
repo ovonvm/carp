@@ -1,0 +1,74 @@
+{
+  "id": "media-viewer",
+  "name": "媒体播放器",
+  "version": "0.6.10",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "视频、音频的纯客户端预览插件；视频用 Movi Player（内嵌 WASM）官方播放 UI，音频按同目录播放列表播放；两种媒体共用顶栏一个栏位，只有当前活动的那个在放声音。",
+  "author": "carp2",
+  "permissions": [
+    "ui:preview",
+    "ui:float"
+  ],
+  "viewers": [
+    {
+      "id": "video",
+      "label": "视频播放器",
+      "ext": [
+        "mp4",
+        "m4v",
+        "mov",
+        "webm",
+        "mkv",
+        "avi",
+        "ogv"
+      ],
+      "entry": "client/viewer.html",
+      "priority": 90,
+      "surface": "float",
+      "float": {
+        "width": 760,
+        "height": 472,
+        "minWidth": 400,
+        "minHeight": 260,
+        "maxWidth": 1100,
+        "maxHeight": 660,
+        "aspectRatio": 1.7777777777777777,
+        "resizable": true,
+        "autoCollapse": false,
+        "closeMode": "stop",
+        "listToggle": false,
+        "dockSlot": "media"
+      }
+    },
+    {
+      "id": "audio",
+      "label": "音频播放器",
+      "ext": [
+        "mp3",
+        "wav",
+        "ogg",
+        "opus",
+        "flac",
+        "m4a",
+        "aac",
+        "wma"
+      ],
+      "entry": "client/viewer.html",
+      "priority": 90,
+      "surface": "float",
+      "float": {
+        "width": 360,
+        "height": 176,
+        "expandedHeight": 324,
+        "minWidth": 300,
+        "minHeight": 170,
+        "resizable": false,
+        "autoCollapse": true,
+        "closeMode": "collapse",
+        "listToggle": false,
+        "dockSlot": "media"
+      }
+    }
+  ],
+  "defaultEnabled": true
+}

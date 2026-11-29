@@ -1,0 +1,43 @@
+{
+  "id": "image-viewer",
+  "name": "图片查看器",
+  "version": "0.2.1",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "图片的纯客户端预览插件，只用浏览器原生解码显示原图。",
+  "author": "carp2",
+  "permissions": [
+    "ui:preview",
+    "ui:float"
+  ],
+  "viewers": [
+    {
+      "id": "image",
+      "label": "图片查看器",
+      "ext": [
+        "jpg",
+        "jpeg",
+        "png",
+        "gif",
+        "webp",
+        "bmp",
+        "svg",
+        "avif",
+        "ico"
+      ],
+      "entry": "client/viewer.html",
+      "priority": 90,
+      "surface": "float",
+      "float": {
+        "width": 900,
+        "height": 640,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.40625
+      }
+    }
+  ],
+  "defaultEnabled": true
+}

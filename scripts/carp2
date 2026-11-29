@@ -1,0 +1,448 @@
+#!/usr/bin/env bash
+#
+# carp2 控制命令
+# 安装：sudo install -m 0755 carp2 /usr/local/bin/carp2
+#
+set -euo pipefail
+
+SERVICE="carp2"
+ENV_FILE="${CARP2_ENV_FILE:-/etc/carp2/carp2.env}"
+STATE_FILE="${CARP2_STATE_FILE:-/etc/carp2/install.env}"
+
+INSTALL_APP_DIR=""
+INSTALL_DATA_DIR=""
+INSTALL_USER=""
+INSTALL_SERVICE=""
+INSTALL_PORT=""
+INSTALL_PROXY=""
+INSTALL_DOMAIN=""
+INSTALL_CREATED_USER=""
+INSTALL_VERSION=""
+INSTALL_INSTALLER=""
+
+if [ -r "$STATE_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$STATE_FILE"
+fi
+
+if [ -r "$ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+fi
+
+APP_DIR="${INSTALL_APP_DIR:-${CARP2_HOME:-/opt/carp2}}"
+DATA_DIR="${INSTALL_DATA_DIR:-${CARP2_DATA_HOME:-/var/lib/carp2}}"
+RUN_USER="${INSTALL_USER:-carp2}"
+SERVICE="${INSTALL_SERVICE:-carp2}"
+PROXY_MODE="${INSTALL_PROXY:-none}"
+DOMAIN="${INSTALL_DOMAIN:-}"
+CREATED_USER="${INSTALL_CREATED_USER:-0}"
+INSTALLER="${INSTALL_INSTALLER:-/usr/local/lib/carp2/install.sh}"
+
+CONFIG="$DATA_DIR/config.json"
+NODE="$APP_DIR/runtime/linux/node"
+TMP_DIR=""
+
+log()  { printf '[carp2] %s\n' "$*"; }
+err()  { printf '[carp2] 错误：%s\n' "$*" >&2; }
+die()  { err "$*"; exit 1; }
+
+cleanup() {
+  if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+trap cleanup EXIT
+
+need_root() {
+  [ "$(id -u)" -eq 0 ] || die "请用 root：sudo carp2 $*"
+}
+
+unit_exists() {
+  systemctl list-unit-files "$SERVICE.service" >/dev/null 2>&1 &&
+    systemctl cat "$SERVICE.service" >/dev/null 2>&1
+}
+
+require_unit() {
+  unit_exists || die "没有找到 $SERVICE.service，请先运行安装器：sudo ./install.sh"
+}
+
+require_installer() {
+  [ -f "$INSTALLER" ] || die "找不到安装器：$INSTALLER；请用发布包里的 install.sh 安装或升级"
+}
+
+find_node() {
+  if [ -x "$NODE" ]; then
+    printf '%s' "$NODE"
+  elif command -v node >/dev/null 2>&1; then
+    command -v node
+  else
+    return 1
+  fi
+}
+
+read_port() {
+  local node
+  node="$(find_node)" || { printf '%s' "${INSTALL_PORT:-9012}"; return; }
+  "$node" -e '
+    const fs=require("fs");
+    try {
+      const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+      process.stdout.write(String(c?.server?.port ?? 9012));
+    } catch { process.stdout.write("9012"); }
+  ' "$CONFIG"
+}
+
+read_version() {
+  if [ -f "$APP_DIR/VERSION" ]; then
+    tr -d '\r\n' < "$APP_DIR/VERSION"
+  else
+    printf 'unknown'
+  fi
+}
+
+health() {
+  local port
+  port="$(read_port)"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time 2 "http://127.0.0.1:${port}/api/meta" >/dev/null 2>&1
+  else
+    local node
+    node="$(find_node)" || return 1
+    "$node" -e '
+      fetch("http://127.0.0.1:"+process.argv[1]+"/api/meta")
+        .then(r=>process.exit(r.ok?0:1))
+        .catch(()=>process.exit(1));
+    ' "$port" >/dev/null 2>&1
+  fi
+}
+
+wait_health() {
+  local i
+  for i in $(seq 1 20); do
+    if health; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+
+show_status() {
+  local port version active
+  port="$(read_port)"
+  version="$(read_version)"
+  active="$(systemctl is-active "$SERVICE" 2>/dev/null || true)"
+
+  printf '\n'
+  printf '  carp2  v%s\n' "$version"
+  printf '  服务：%s\n' "${active:-unknown}"
+  printf '  地址：http://127.0.0.1:%s\n' "$port"
+  printf '  数据：%s\n' "$DATA_DIR"
+  printf '  程序：%s\n' "$APP_DIR"
+  printf '\n'
+  systemctl --no-pager --full status "$SERVICE" 2>/dev/null | sed -n '1,8p' || true
+  printf '\n'
+}
+
+do_start() {
+  need_root start
+  require_unit
+  log "启动 $SERVICE"
+  systemctl start "$SERVICE"
+  if wait_health; then
+    log "已启动；http://127.0.0.1:$(read_port)"
+  else
+    err "服务已启动但健康检查未通过，请查看：journalctl -u $SERVICE -n 80 --no-pager"
+    return 1
+  fi
+}
+
+do_stop() {
+  need_root stop
+  require_unit
+  log "停止 $SERVICE"
+  systemctl stop "$SERVICE"
+  log "已停止"
+}
+
+do_restart() {
+  need_root restart
+  require_unit
+  log "重启 $SERVICE"
+  systemctl restart "$SERVICE"
+  if wait_health; then
+    log "已重启；http://127.0.0.1:$(read_port)"
+  else
+    err "重启后健康检查未通过，请查看：journalctl -u $SERVICE -n 80 --no-pager"
+    return 1
+  fi
+}
+
+do_logs() {
+  require_unit
+  exec journalctl -u "$SERVICE" -n 100 -f
+}
+
+do_port() {
+  need_root port
+  require_unit
+
+  local port="${1:-}"
+  if [ -z "$port" ]; then
+    printf '当前端口：%s\n' "$(read_port)"
+    read -r -p '新端口（1-65535）：' port
+  fi
+  case "$port" in
+    ''|*[!0-9]*) die "端口必须是数字：$port" ;;
+  esac
+  [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "端口超出范围：$port"
+
+  local old backup node
+  old="$(read_port)"
+  [ "$port" = "$old" ] && { log "端口已经是 $port"; return 0; }
+
+  backup="$CONFIG.bak.$(date +%Y%m%d-%H%M%S)"
+  cp -a "$CONFIG" "$backup"
+  node="$(find_node)" || die "找不到 node，无法修改配置"
+
+  "$node" -e '
+    const fs=require("fs");
+    const file=process.argv[1], port=Number(process.argv[2]);
+    const cfg=JSON.parse(fs.readFileSync(file,"utf8"));
+    cfg.server=cfg.server||{};
+    cfg.server.port=port;
+    cfg.server.portFallback=port<65535?port+1:port;
+    fs.writeFileSync(file, JSON.stringify(cfg,null,2)+"\n");
+  ' "$CONFIG" "$port"
+
+  chown "$(stat -c %U "$CONFIG"):$(stat -c %G "$CONFIG")" "$CONFIG" 2>/dev/null || true
+  chmod 0600 "$CONFIG" 2>/dev/null || true
+
+  log "端口 $old -> $port，重启服务"
+  if systemctl restart "$SERVICE" && wait_health; then
+    log "端口已切换：http://127.0.0.1:$port"
+    log "如果配置了 Caddy/Nginx，记得同步修改反代里的 127.0.0.1:$old"
+    log "配置备份：$backup"
+  else
+    err "新端口健康检查失败，回滚到 $old"
+    cp -a "$backup" "$CONFIG"
+    systemctl restart "$SERVICE" || true
+    die "已回滚；请检查端口占用或配置"
+  fi
+}
+
+resolve_archive() {
+  local input="${1:-}"
+  local file
+  if [ -n "$input" ]; then
+    [ -f "$input" ] || die "找不到升级包：$input"
+    ( cd "$(dirname "$input")" && printf '%s/%s\n' "$(pwd)" "$(basename "$input")" )
+    return
+  fi
+
+  local -a files=()
+  while IFS= read -r file; do
+    files+=("$file")
+  done < <(find "$PWD" -maxdepth 1 -type f -name 'carp2-*-linux-*.tar.gz' -print 2>/dev/null | sort -V)
+
+  if [ "${#files[@]}" -eq 0 ]; then
+    die "当前目录没有 carp2-*-linux-*.tar.gz；请把升级包放到当前目录，或执行：carp2 upgrade /绝对路径/包.tar.gz"
+  fi
+  if [ "${#files[@]}" -eq 1 ]; then
+    printf '%s\n' "${files[0]}"
+    return
+  fi
+
+  printf '发现多个升级包：\n'
+  local i
+  for i in "${!files[@]}"; do
+    printf '  %d) %s\n' "$((i + 1))" "$(basename "${files[$i]}")"
+  done
+  local choice
+  read -r -p "选择序号（1-${#files[@]}）：" choice
+  case "$choice" in
+    ''|*[!0-9]*) die "无效序号" ;;
+  esac
+  [ "$choice" -ge 1 ] && [ "$choice" -le "${#files[@]}" ] || die "序号超出范围"
+  printf '%s\n' "${files[$((choice - 1))]}"
+}
+
+do_upgrade() {
+  need_root upgrade
+  require_installer
+
+  local archive pkg root
+  archive="$(resolve_archive "${1:-}")"
+  [ -f "$archive" ] || die "找不到升级包：$archive"
+  log "升级包：$archive"
+
+  if ! tar -tzf "$archive" >/dev/null 2>&1; then
+    die "不是有效的 .tar.gz 包：$archive"
+  fi
+  if tar -tzf "$archive" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+    die "升级包包含不安全路径，已拒绝"
+  fi
+
+  if [ -f "$(dirname "$archive")/SHA256SUMS.txt" ] && command -v sha256sum >/dev/null 2>&1; then
+    if grep -Fq " $(basename "$archive")" "$(dirname "$archive")/SHA256SUMS.txt"; then
+      log "校验 SHA256..."
+      ( cd "$(dirname "$archive")" && grep -F " $(basename "$archive")" SHA256SUMS.txt | sha256sum -c - )
+    fi
+  fi
+
+  TMP_DIR="$(mktemp -d /tmp/carp2-upgrade.XXXXXX)"
+  tar -xzf "$archive" -C "$TMP_DIR"
+  pkg="$(find "$TMP_DIR" -maxdepth 2 -type f -name install.sh -printf '%h\n' | head -n 1)"
+  [ -n "$pkg" ] || die "升级包里找不到 install.sh"
+  [ -f "$pkg/app/server/index.js" ] || die "升级包不完整：缺少 app/server/index.js"
+  [ -f "$pkg/VERSION" ] || die "升级包不完整：缺少 VERSION"
+
+  root="$(cat "$pkg/VERSION")"
+  log "目标版本：$root（当前 $(read_version)）"
+  log "停止服务、备份数据库和程序，然后升级"
+
+  local -a install_args=(
+    --upgrade --yes
+    --app-dir "$APP_DIR"
+    --data-dir "$DATA_DIR"
+    --user "$RUN_USER"
+    --port "$(read_port)"
+  )
+  [ -n "$PROXY_MODE" ] && install_args+=(--proxy "$PROXY_MODE")
+  [ -n "$DOMAIN" ] && install_args+=(--domain "$DOMAIN")
+
+  bash "$pkg/install.sh" "${install_args[@]}"
+
+  log "升级完成：$(read_version)"
+}
+
+do_uninstall() {
+  need_root uninstall
+
+  local keep=0 dry=0
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --keep-data) keep=1 ;;
+      --dry-run) dry=1 ;;
+      --yes) ;;
+      *) die "未知参数：$arg" ;;
+    esac
+  done
+
+  require_installer
+  printf '\n即将卸载 carp2：\n'
+  printf '  程序：%s\n' "$APP_DIR"
+  printf '  数据：%s%s\n' "$DATA_DIR" "$([ "$keep" -eq 1 ] && printf '（保留）')"
+  printf '  服务：%s\n' "$SERVICE"
+  printf '  用户：%s\n' "$RUN_USER"
+  printf '\n'
+
+  if [ "$keep" -eq 0 ] && [ "$dry" -eq 0 ]; then
+    printf '默认会删除数据、配置、备份、systemd 单元、carp2 命令；仅保留外部 Nginx/Caddy/防火墙配置。\n'
+    if [ -t 0 ]; then
+      local answer
+      read -r -p '输入 UNINSTALL 确认完全卸载：' answer
+      [ "$answer" = "UNINSTALL" ] || die "已取消"
+    else
+      die "非交互模式请显式加 --yes"
+    fi
+  fi
+
+  local args=(--uninstall --yes --app-dir "$APP_DIR" --data-dir "$DATA_DIR" --user "$RUN_USER")
+  [ "$keep" -eq 1 ] && args+=(--keep-data)
+  [ "$dry" -eq 1 ] && args+=(--dry-run)
+  exec bash "$INSTALLER" "${args[@]}"
+}
+
+show_help() {
+  cat <<'EOF'
+carp2 控制命令
+
+用法：
+  carp2                 进入交互菜单
+  carp2 status          查看状态
+  carp2 start           启动
+  carp2 stop            停止
+  carp2 restart         重启
+  carp2 port [端口]     修改端口并重启（不带端口则交互输入）
+  carp2 logs            跟踪日志
+  carp2 upgrade [包]    升级；不带包时扫描当前目录 carp2-*-linux-*.tar.gz
+  carp2 uninstall       完全卸载（默认删除数据/配置/备份/服务）
+  carp2 uninstall --keep-data
+                        卸载程序但保留数据目录
+  carp2 uninstall --yes
+                        跳过交互确认（谨慎）
+  carp2 uninstall --dry-run
+                        只显示将删除的文件/服务，不执行
+  carp2 version         显示版本与地址
+  carp2 help            显示本帮助
+
+说明：
+  - 服务单元：carp2.service
+  - 安装清单：/etc/carp2/install.env
+  - 程序目录：/opt/carp2
+  - 数据目录：/var/lib/carp2
+  - 修改端口只改 config.json，不会自动改 Caddy/Nginx 反代。
+  - 不删除外部 Nginx/Caddy/防火墙配置；只清理安装器生成的文件。
+EOF
+}
+
+menu() {
+  need_root menu
+  require_unit
+  local port active version
+  while :; do
+    port="$(read_port)"
+    active="$(systemctl is-active "$SERVICE" 2>/dev/null || true)"
+    version="$(read_version)"
+    printf '\n'
+    printf '  carp2 v%s  [%s]  http://127.0.0.1:%s\n' "$version" "${active:-unknown}" "$port"
+    printf '  ─────────────────────────────────\n'
+    printf '  1) 状态\n'
+    printf '  2) 启动\n'
+    printf '  3) 停止\n'
+    printf '  4) 重启\n'
+    printf '  5) 日志\n'
+    printf '  6) 修改端口\n'
+    printf '  7) 升级\n'
+    printf '  8) 卸载\n'
+    printf '  0) 退出\n'
+    printf '\n'
+    local choice
+    read -r -p '  选择：' choice || exit 0
+    case "$choice" in
+      1) show_status ;;
+      2) do_start || true ;;
+      3) do_stop || true ;;
+      4) do_restart || true ;;
+      5) do_logs ;;
+      6) do_port || true ;;
+      7) do_upgrade || true ;;
+      8) do_uninstall || true; exit 0 ;;
+      0|q|Q) exit 0 ;;
+      *) printf '无效选择\n' ;;
+    esac
+  done
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  ""|menu) menu ;;
+  status) need_root status; require_unit; show_status ;;
+  start) do_start ;;
+  stop) do_stop ;;
+  restart) do_restart ;;
+  port) do_port "${2:-}" ;;
+  logs) do_logs ;;
+  upgrade|update) do_upgrade "${2:-}" ;;
+  uninstall|remove) do_uninstall "${@:2}" ;;
+  version|info)
+    printf 'carp2 v%s\n' "$(read_version)"
+    printf '服务：%s\n' "$(systemctl is-active "$SERVICE" 2>/dev/null || true)"
+    printf '地址：http://127.0.0.1:%s\n' "$(read_port)"
+    ;;
+  help|-h|--help) show_help ;;
+  *) err "未知命令：$cmd"; show_help; exit 1 ;;
+esac

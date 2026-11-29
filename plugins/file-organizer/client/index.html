@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>文件整理助手</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="host.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="plugin-shell">
+      <header class="plugin-head">
+        <div>
+          <h1>文件整理助手</h1>
+          <p class="plugin-sub">按扩展名把文件移进「图片 / 视频 / 文档」等分类文件夹。只移动，不删除。</p>
+        </div>
+        <button class="btn ghost small" id="refresh" type="button">刷新</button>
+      </header>
+
+      <form class="path-row" id="planForm">
+        <input id="dir" type="text" placeholder="要整理的目录，留空表示我的文件根目录" autocomplete="off" spellcheck="false" />
+        <button class="btn primary" id="scanBtn" type="submit">分析</button>
+      </form>
+
+      <section class="alert" id="alert" hidden></section>
+
+      <section class="card" id="planCard">
+        <div class="card-head">
+          <h2>整理计划</h2>
+          <span class="muted" id="meta">尚未分析</span>
+        </div>
+        <p class="state" id="loading" hidden>正在扫描目录…</p>
+        <p class="state" id="empty" hidden>这个目录里没有可整理的文件。</p>
+        <div class="cats" id="cats"></div>
+        <div class="actions" id="actions" hidden>
+          <label class="check-all"><input type="checkbox" id="selectAll" checked /> 全选</label>
+          <button class="btn primary" id="applyBtn" type="button">开始整理</button>
+        </div>
+      </section>
+
+      <section class="card" id="resultCard" hidden>
+        <div class="card-head">
+          <h2>整理结果</h2>
+          <span class="muted" id="resultMeta"></span>
+        </div>
+        <p class="result-line" id="resultText"></p>
+        <ul class="failures" id="failures"></ul>
+      </section>
+
+      <footer class="plugin-foot">
+        <span>只处理当前目录第一层的文件；子目录和隐藏文件默认不动；目标重名时自动加「(1)」；操作不可自动撤销，可在文件页手动移回。</span>
+      </footer>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

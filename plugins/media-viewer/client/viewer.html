@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>媒体预览</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="viewer.css?v=0.6.10" />
+  </head>
+  <body>
+    <div class="viewer-shell">
+      <header class="viewer-head">
+        <div class="viewer-title">
+          <strong id="name">媒体预览</strong>
+          <span id="meta" class="viewer-meta"></span>
+        </div>
+        <button id="close" class="viewer-close" type="button">关闭</button>
+      </header>
+      <main class="viewer-stage">
+        <p id="loading" class="viewer-note">正在打开…</p>
+        <div id="error" class="viewer-error" hidden>
+          <p id="error-text"></p>
+          <p class="viewer-hint">关闭后回到文件页，可下载原文件或用其他方式打开。</p>
+        </div>
+        <movi-player id="video" controls playsinline preload="metadata" hidden></movi-player>
+        <div id="player-error" class="player-error" hidden>
+          <p id="player-error-text"></p>
+          <p class="viewer-hint">可关闭后下载原文件，或点播放器里的 Try Software Decoding 重试。</p>
+        </div>
+
+        <section id="audio-stage" class="audio-stage" hidden>
+          <div class="audio-app">
+            <section class="audio-now">
+              <div class="audio-art" aria-hidden="true"><span>♪</span></div>
+              <div class="audio-now-text">
+                <p id="now-name" class="audio-now-name">—</p>
+                <p id="now-meta" class="audio-now-meta">选择歌曲开始播放</p>
+              </div>
+            </section>
+
+
+            <footer class="audio-bar">
+              <div class="audio-progress">
+                <input id="seek" class="range seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="进度" />
+                <span class="audio-time"><span id="elapsed" class="time">0:00</span><span class="time-sep"> / </span><span id="duration" class="time">0:00</span></span>
+              </div>
+              <div class="audio-controls">
+                <button id="mode" class="icon-btn mode-btn" type="button" data-mode="order" title="顺序播放" aria-label="顺序播放">
+                  <svg class="mode-order" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h8v2H4zm0 5h8v2H4zm0 5h8v2H4zm11.5-6.2h1.6v5.2l3.4-2.2v1.9l-3.4 2.3H15.5z"/></svg>
+                  <svg class="mode-list" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h9.2V4.4L21 8l-4.8 3.6V9H7a3 3 0 0 0-3 3v1H2v-1a5 5 0 0 1 5-5zm10 10H7.8v2.6L3 16l4.8-3.6V15H17a3 3 0 0 0 3-3v-1h2v1a5 5 0 0 1-5 5z"/></svg>
+                  <svg class="mode-one" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h9.2V4.4L21 8l-4.8 3.6V9H7a3 3 0 0 0-3 3v1H2v-1a5 5 0 0 1 5-5zm10 10H7.8v2.6L3 16l4.8-3.6V15H17a3 3 0 0 0 3-3v-1h2v1a5 5 0 0 1-5 5z"/><path d="M10.6 9.6h1.7v5.4h-1.7zm.9-1.2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>
+                  <svg class="mode-shuffle" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4.5 21 8l-4 3.5V9.2h-1.6c-1 0-1.8.5-2.5 1.3l-3 3.7c-1 1.2-2.4 2-4.1 2H4v-2h1.8c1 0 1.8-.5 2.5-1.3l3-3.7c1-1.2 2.4-2 4.1-2H17V4.5zM4 6h1.8c1.7 0 3.1.8 4.1 2l.9 1.1-1.3 1.6-.9-1.1c-.7-.8-1.5-1.3-2.5-1.3H4V6zm13 8.8V13.4l4 3.5-4 3.5v-2.2h-1.6c-1.5 0-2.8-.6-3.8-1.7l-.8-1 1.3-1.6.8 1c.7.9 1.6 1.3 2.5 1.3H17z"/></svg>
+                </button>
+                <div class="audio-main">
+                  <button id="prev" class="icon-btn" type="button" title="上一首" aria-label="上一首">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h2.2v12H7zM20 6.4v11.2c0 .6-.7 1-1.2.6l-8.2-5.6a.8.8 0 0 1 0-1.2l8.2-5.6c.5-.4 1.2 0 1.2.6z"/></svg>
+                  </button>
+                  <button id="stop" class="icon-btn stop-btn" type="button" title="停止播放" aria-label="停止播放">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6" /></svg>
+                  </button>
+                  <button id="toggle" class="icon-btn play-btn" type="button" title="播放" aria-label="播放">
+                    <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13c0 .8.9 1.3 1.6.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5c-.7-.4-1.6 0-1.6.8z"/></svg>
+                    <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"/></svg>
+                  </button>
+                  <button id="next" class="icon-btn" type="button" title="下一首" aria-label="下一首">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.8 6H17v12h-2.2zM4 6.4v11.2c0 .6.7 1 1.2.6l8.2-5.6a.8.8 0 0 0 0-1.2L5.2 5.8C4.7 5.4 4 5.8 4 6.4z"/></svg>
+                  </button>
+                </div>
+                <div class="audio-tail">
+                  <span class="volume">
+                    <button id="mute" class="volume-btn" type="button" title="静音" aria-label="静音">
+                      <svg class="volume-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L11 6v12l-3.8-3.5H4zM14.5 8.6a4.8 4.8 0 0 1 0 6.8l-1.2-1.2a3.1 3.1 0 0 0 0-4.4zM17 6.2a8.2 8.2 0 0 1 0 11.6L15.8 16.6a6.4 6.4 0 0 0 0-9.1z"/></svg>
+                    </button>
+                    <input id="volume" class="range volume-range" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="音量" />
+                  </span>
+                  <button id="playlist" class="icon-btn playlist-btn" type="button" title="播放列表" aria-label="播放列表">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h9v2H4zm11 0h5v2h-5z"/><path d="M18 13h2v7h-2z"/><path d="M13.5 15.5h3v2h-3z"/></svg>
+                  </button>
+                </div>
+              </div>
+            </footer>
+
+            <section class="track-panel" aria-label="播放列表">
+              <header class="track-head">
+                <span id="track-count">播放列表</span>
+                <span id="track-dir" class="track-dir"></span>
+              </header>
+              <ol id="track-list" class="track-list"></ol>
+            </section>
+
+            <audio id="audio" preload="metadata"></audio>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="movi-zh.js?v=0.6.8" defer></script>
+    <script src="viewer.js?v=0.6.10" defer></script>
+  </body>
+</html>

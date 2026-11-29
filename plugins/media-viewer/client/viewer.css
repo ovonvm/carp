@@ -1,0 +1,344 @@
+:root {
+  color-scheme: light dark;
+  --bg: #0b1220;
+  --panel: #111a2e;
+  --line: #1e293b;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #3b82f6;
+  --danger: #fca5a5;
+  --accent-soft: rgb(59 130 246 / 14%);
+  --track: #334155;
+  --hover: rgb(148 163 184 / 10%);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+}
+.viewer-shell { display: flex; flex-direction: column; height: 100%; }
+.viewer-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.viewer-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.viewer-title strong {
+  font-size: 14px; font-weight: 600; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.viewer-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.viewer-close {
+  margin-left: auto; flex: none; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 86%, var(--text)); color: var(--text); border-radius: 8px;
+  padding: 5px 12px; font: inherit; cursor: pointer;
+}
+.viewer-close:hover { border-color: var(--accent); }
+.viewer-stage {
+  flex: 1; min-height: 0; display: flex; align-items: center;
+  justify-content: center; padding: 16px; position: relative;
+}
+movi-player {
+  width: 100%; height: 100%; max-height: 100%;
+  background: #000; border-radius: 10px;
+}
+movi-player[hidden] { display: none !important; }
+.viewer-note { color: var(--muted); }
+.viewer-error { max-width: 560px; text-align: center; }
+.viewer-error p { margin: 0 0 10px; }
+.viewer-error #error-text { color: var(--danger); font-size: 15px; }
+.viewer-hint { color: var(--muted); font-size: 13px; }
+.player-error {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  width: min(720px, calc(100% - 28px)); padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); text-align: center;
+}
+.player-error p { margin: 0 0 6px; }
+.player-error #player-error-text { color: var(--danger); font-size: 14px; }
+
+/* ---------- 音频：播放列表 + 播放条 ---------- */
+.audio-stage { width: 100%; height: 100%; display: flex; }
+.audio-stage[hidden] { display: none !important; }
+.audio-app {
+  flex: 1; min-height: 0; display: grid; gap: 12px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.audio-now {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+}
+.audio-art {
+  flex: none; width: 52px; height: 52px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 26px; color: #dbeafe;
+  background: linear-gradient(135deg, #1d4ed8, #0f766e);
+  box-shadow: 0 6px 18px rgb(29 78 216 / 28%);
+}
+.audio-now-text { min-width: 0; }
+.audio-now-name {
+  margin: 0; font-size: 15px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.audio-now-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+.track-panel {
+  min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+}
+.track-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: 12px;
+}
+.track-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-list { margin: 0; padding: 6px; list-style: none; overflow: auto; flex: 1; }
+.track-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 9px; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.track-item:hover { background: var(--hover); }
+.track-item.active { background: var(--accent-soft); color: var(--accent); }
+.track-item.active .track-num,
+.track-item.active .track-size { color: inherit; }
+.track-num {
+  flex: none; width: 22px; text-align: right; color: var(--muted);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-size { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.track-empty { padding: 18px 16px; color: var(--muted); font-size: 13px; }
+
+.audio-bar {
+  position: relative; display: grid; gap: 9px;
+  padding: 12px 18px 14px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 14px;
+}
+.audio-timeline {
+  display: flex; align-items: center; gap: 10px;
+  width: min(100%, 520px); margin: 0 auto;
+}
+.audio-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.audio-main { display: flex; align-items: center; gap: 12px; margin: 0 auto; }
+.audio-tail { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--text); cursor: pointer;
+}
+.icon-btn:hover { background: var(--hover); }
+.icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.icon-btn.active { color: var(--accent); }
+.play-btn { width: 46px; height: 46px; border-radius: 14px; background: var(--accent); color: var(--accent-text, #fff); }
+.play-btn:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
+.play-btn .icon-pause { display: none; }
+.play-btn[data-playing="true"] .icon-play { display: none; }
+.play-btn[data-playing="true"] .icon-pause { display: block; }
+.time { width: 38px; color: var(--muted); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.seek { flex: 1 1 auto; }
+.range {
+  -webkit-appearance: none; appearance: none; height: 4px; min-width: 0;
+  border-radius: 2px; background: var(--track); outline: none; cursor: pointer;
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--accent); border: 0;
+}
+.range::-moz-range-thumb {
+  width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--accent);
+}
+.volume { display: flex; align-items: center; gap: 6px; flex: none; }
+.volume-btn {
+  display: flex; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer;
+}
+.volume-btn.active .volume-icon { fill: var(--accent); }
+.volume-icon { flex: none; width: 16px; height: 16px; fill: var(--muted); }
+.volume-range { width: 76px; }
+.audio-stage audio { display: none; }
+
+@media (max-width: 720px) {
+  .viewer-stage { padding: 10px; }
+  .audio-bar { gap: 8px; padding: 10px 12px 12px; }
+  .volume-range { width: 64px; }
+  .track-size { display: none; }
+}
+
+/* ---------- 停止按钮（方形，中性色） ---------- */
+.stop-btn {
+  width: 46px; height: 46px; border-radius: 12px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+}
+.stop-btn:hover { background: var(--hover); }
+.stop-btn svg { width: 17px; height: 17px; }
+
+/* ---------- 播放模式（单按钮循环切换） ---------- */
+.mode-btn svg { display: none; }
+.mode-btn[data-mode="order"] .mode-order,
+.mode-btn[data-mode="list"] .mode-list,
+.mode-btn[data-mode="one"] .mode-one,
+.mode-btn[data-mode="shuffle"] .mode-shuffle { display: block; }
+.mode-btn[data-mode="list"],
+.mode-btn[data-mode="one"],
+.mode-btn[data-mode="shuffle"] { color: var(--accent); }
+
+/* ---------- 浮窗模式（surface=float）：宿主负责标题栏，这里只留播放体 ---------- */
+.video-mode .viewer-shell { height: 100vh; }
+.video-mode .viewer-head { display: none; }
+.video-mode .viewer-stage { padding: 0; align-items: stretch; }
+.video-mode movi-player { width: 100%; height: 100%; border-radius: 0; }
+.float-mode.video-mode body { background: #000; }
+
+html.float-mode { background: transparent; }
+.float-mode body { background: transparent; }
+.float-mode .viewer-shell { height: 100vh; }
+.float-mode .viewer-head { display: none; }
+.share-mode .viewer-head { display: none; }
+.share-mode .viewer-shell { height: 100vh; }
+.share-mode .audio-now { order: 1; }
+.share-mode .track-panel { order: 2; }
+.share-mode .audio-bar { order: 3; }
+.float-mode .viewer-stage { padding: 10px 12px 12px; align-items: stretch; }
+.float-mode .audio-stage { height: 100%; }
+.float-mode .audio-app { grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.float-mode .audio-now { display: none; }
+.float-mode .track-panel { display: none; }
+.float-mode .audio-app.list-open .track-panel { display: flex; flex: 1; min-height: 0; }
+.float-mode .audio-bar { width: 100%; padding: 0; border: 0; background: transparent; gap: 7px; }
+.float-mode .audio-timeline { width: 100%; }
+.float-mode .time { width: 32px; font-size: 11px; }
+.float-mode .audio-controls { gap: 8px; }
+.float-mode .icon-btn { width: 38px; height: 38px; }
+.float-mode .play-btn { width: 44px; height: 44px; }
+.float-mode .stop-btn { width: 44px; height: 44px; }
+.float-mode .volume-range { width: 52px; }
+.float-mode .volume-icon { width: 14px; height: 14px; }
+.float-mode .track-head { padding: 6px 10px; }
+.float-mode .track-item { padding: 6px 8px; font-size: 12.5px; }
+
+@media (max-width: 340px) {
+  .float-mode .viewer-stage { padding: 8px 10px 10px; }
+  .float-mode .audio-controls { gap: 4px; }
+  .float-mode .volume-range { width: 40px; }
+  .float-mode .icon-btn { width: 34px; height: 34px; }
+  .float-mode .play-btn,
+  .float-mode .stop-btn { width: 40px; height: 40px; }
+}
+
+/* ---------- 音频浮窗：照参考图（进度+控制+列表下方） ---------- */
+.float-mode .audio-app {
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  grid-template-rows: auto auto;
+  gap: 8px;
+  padding: 2px 0 0;
+}
+.float-mode .audio-app.list-open { grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; }
+.float-mode .audio-bar {
+  width: 100%;
+  display: block;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface, var(--panel));
+  box-shadow: 0 6px 18px rgb(15 23 42 / 5%);
+}
+.float-mode .audio-progress { display: flex; align-items: center; gap: 10px; }
+.float-mode .audio-progress .seek { flex: 1 1 auto; }
+.float-mode .audio-time { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.float-mode .audio-time .time { width: auto; font-size: 11.5px; }
+.float-mode .time-sep { color: var(--muted); font-size: 11.5px; }
+.float-mode .audio-controls { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.float-mode .audio-main { display: flex; align-items: center; gap: 14px; margin: 0 auto; }
+.float-mode .audio-tail { display: flex; align-items: center; gap: 10px; }
+.float-mode .icon-btn { width: 32px; height: 32px; border-radius: 9px; color: var(--muted); }
+.float-mode .icon-btn:hover { background: var(--hover); }
+.float-mode .icon-btn svg { width: 18px; height: 18px; }
+.float-mode .play-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: var(--accent-text, #fff); }
+.float-mode .play-btn:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
+.float-mode .mode-btn { color: var(--muted); }
+.float-mode .mode-btn[data-mode="list"] { color: var(--accent); }
+.float-mode .playlist-btn { color: var(--muted); }
+.float-mode .playlist-btn.active { color: var(--accent); }
+.float-mode .volume { display: flex; align-items: center; gap: 7px; }
+.float-mode .volume-range { width: 62px; }
+.float-mode .range { height: 5px; border-radius: 999px; background: var(--track); }
+.float-mode .range::-webkit-slider-thumb { width: 14px; height: 14px; background: var(--accent); box-shadow: 0 1px 4px rgb(15 23 42 / 22%); }
+.float-mode .range::-moz-range-thumb { width: 14px; height: 14px; background: var(--accent); }
+.float-mode .track-panel {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, var(--panel));
+  overflow: hidden;
+}
+.float-mode .audio-app.list-open .track-panel { display: flex; }
+.float-mode .track-head { padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+.float-mode .track-list { padding: 5px; }
+.float-mode .track-item { padding: 10px 12px; border-radius: 8px; font-size: 12.5px; }
+.float-mode .track-item.active { background: var(--accent-soft); color: var(--accent); }
+.float-mode .track-empty { padding: 12px; font-size: 12px; }
+
+/* 参考图细节：列表不带标题栏与大小，进度条更粗 */
+.float-mode .track-head { display: none; }
+.float-mode .track-size { display: none; }
+.float-mode .track-list { padding: 6px; }
+.float-mode .track-item { padding: 11px 12px; }
+.float-mode .range { height: 6px; }
+.float-mode .range::-webkit-slider-thumb { width: 16px; height: 16px; }
+.float-mode .range::-moz-range-thumb { width: 16px; height: 16px; }
+
+/* 单一卡片：列表并入同一张卡 */
+.float-mode .audio-app {
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgb(15 23 42 / 5%);
+  padding: 14px 16px 12px;
+  gap: 8px;
+}
+.float-mode .audio-bar {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.float-mode .track-panel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  margin-top: 2px;
+  padding-top: 4px;
+}
+
+/* 与宿主头部连成一张卡 */
+.float-mode .viewer-stage { padding: 0 0 0; }
+.float-mode .audio-app {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  min-height: 100%;
+}
+
+/* 停止按钮：放在上一首与播放之间 */
+.float-mode .audio-main { gap: 12px; }
+.float-mode .stop-btn { color: var(--muted); }
+.float-mode .stop-btn svg { width: 14px; height: 14px; }
+
+/* 360 宽浮窗内保证一行放下：进度与三组控件都不许溢出 */
+.float-mode .audio-progress .seek { min-width: 0; }
+.float-mode .audio-time { flex: 0 0 auto; }
+.float-mode .audio-controls { gap: 8px; }
+.float-mode .audio-main { gap: 8px; }
+.float-mode .audio-tail { gap: 6px; flex: 0 0 auto; }
+.float-mode .icon-btn { width: 30px; height: 30px; }
+.float-mode .icon-btn svg { width: 17px; height: 17px; }
+.float-mode .play-btn { width: 40px; height: 40px; }
+.float-mode .stop-btn { width: 38px; height: 38px; }
+.float-mode .volume-range { width: 40px; }
+.float-mode .audio-bar { padding-left: 14px; padding-right: 14px; }

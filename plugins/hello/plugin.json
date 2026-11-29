@@ -1,0 +1,25 @@
+{
+  "id": "hello",
+  "name": "打招呼",
+  "version": "1.0.0",
+  "engine": ">=1.0.0 <2.0.0",
+  "description": "carp2 示例插件：演示服务端钩子与前端菜单",
+  "author": "carp2",
+  "server": "server/index.mjs",
+  "permissions": [
+    "ui:menu",
+    "fs:read",
+    "http:route"
+  ],
+  "settings": [
+    {
+      "key": "greeting",
+      "type": "string",
+      "default": "你好，来自插件",
+      "label": "问候语"
+    }
+  ],
+  "client": {
+    "entry": "client/index.mjs"
+  }
+}

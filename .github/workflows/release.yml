@@ -1,0 +1,114 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Build packages
+        shell: bash
+        run: |
+          node scripts/build-release.mjs --platform win --arch x64 --variant both --node-bin "$(node -p 'process.execPath')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carp2-win-x64
+          path: |
+            dist/carp2-*-win-x64-*.zip
+            dist/carp2-plugins-*.zip
+          if-no-files-found: error
+
+  build-linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Build packages
+        run: |
+          node scripts/build-release.mjs --platform linux --arch x64 --variant both --node-bin "$(command -v node)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carp2-linux-x64
+          path: |
+            dist/carp2-*-linux-x64-*.tar.gz
+            dist/carp2-plugins-*.zip
+          if-no-files-found: error
+
+  build-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Build packages
+        run: |
+          node scripts/build-release.mjs --platform linux --arch arm64 --variant both --node-bin "$(command -v node)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carp2-linux-arm64
+          path: |
+            dist/carp2-*-linux-arm64-*.tar.gz
+            dist/carp2-plugins-*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [build-win, build-linux-x64, build-linux-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: carp2-*
+          path: release-assets
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum *.zip *.tar.gz | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/*.zip release-assets/*.tar.gz release-assets/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "carp2 $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md \
+            --verify-tag

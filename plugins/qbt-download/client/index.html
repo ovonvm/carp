@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="assets/icon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>P2P下载</title>
+    <link rel="stylesheet" href="host.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="plugin-shell">
+      <header class="plugin-head">
+        <div>
+          <h1 data-i18n="title">P2P下载</h1>
+          <p class="plugin-sub" data-i18n="subtitle">把磁力链接或种子交给本机 qBittorrent 下载。</p>
+        </div>
+        <div class="head-actions">
+          <span class="status" id="status">
+            <i class="dot"></i>
+            <span data-role="status-text">连接中…</span>
+          </span>
+          <button class="btn primary" id="toggleAdd" type="button" data-i18n="addTask">添加任务</button>
+        </div>
+      </header>
+
+      <section class="alert" id="alert" hidden></section>
+
+      <section class="card setup-card" id="setupCard" hidden>
+        <h2 data-i18n="setupTitle">先配置 qBittorrent</h2>
+        <p data-i18n="setupHint">管理员填写 WebUI 地址和账号后，所有登录用户都可以在这里提交下载。</p>
+      </section>
+
+      <section class="card add-card" id="addCard" hidden>
+        <div class="card-head">
+          <h2 data-i18n="addTitle">添加下载</h2>
+          <button class="btn ghost small" id="closeAdd" type="button" data-i18n="cancel">取消</button>
+        </div>
+        <label class="field">
+          <span data-i18n="urlsLabel">磁力链接或种子 URL（每行一个）</span>
+          <textarea id="urls" rows="4" placeholder="magnet:?xt=urn:btih:...&#10;https://example.com/file.torrent"></textarea>
+        </label>
+        <div class="field">
+          <span data-i18n="torrentLabel">或上传 .torrent 文件（可多选）</span>
+          <div class="file-pick-row">
+            <button class="btn ghost small" id="pickTorrent" type="button" data-i18n="pickTorrent">选择 .torrent 文件</button>
+            <span class="hint" data-i18n="torrentHint">单次最多 20 个，合计不超过 700 KiB。</span>
+          </div>
+          <input id="torrentInput" type="file" accept=".torrent,application/x-bittorrent" multiple hidden />
+          <ul class="file-list" id="torrentList"></ul>
+        </div>
+        <div class="save-row">
+          <span data-i18n="saveTo">保存到</span>
+          <code id="savePath">—</code>
+        </div>
+        <div class="card-actions">
+          <button class="btn primary" id="submitAdd" type="button" data-i18n="submitAdd">开始下载</button>
+        </div>
+      </section>
+
+      <section class="card tasks-card">
+        <div class="card-head">
+          <h2 data-i18n="tasksTitle">下载任务</h2>
+          <div class="head-tools">
+            <label class="mobile-only select-all-label">
+              <input id="selectAllMobile" type="checkbox" />
+              <span data-i18n="selectAll">全选</span>
+            </label>
+            <button class="btn ghost small" id="refresh" type="button" data-i18n="refresh">刷新</button>
+          </div>
+        </div>
+        <div class="batch-bar" id="batchBar" hidden>
+          <span class="batch-count" id="batchCount"></span>
+          <div class="batch-actions">
+            <button class="link-btn" type="button" data-batch="pause" data-i18n="batchPause">暂停</button>
+            <button class="link-btn" type="button" data-batch="resume" data-i18n="batchResume">恢复下载</button>
+            <button class="link-btn danger batch-delete" type="button" data-batch="delete" data-i18n="batchDelete">删除</button>
+            <button class="link-btn muted" type="button" data-batch="clear" data-i18n="batchClear">取消选择</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="task-table">
+            <thead>
+              <tr>
+                <th class="check"><input id="selectAll" type="checkbox" aria-label="全选" /></th>
+                <th data-i18n="colName">名称</th>
+                <th data-i18n="colProgress">进度</th>
+                <th data-i18n="colState">状态</th>
+                <th data-i18n="colSpeed">速度</th>
+                <th data-i18n="colSize">大小</th>
+                <th data-i18n="colActions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="taskRows"></tbody>
+          </table>
+        </div>
+        <div class="mobile-tasks" id="taskCards"></div>
+        <p class="empty" id="empty" hidden data-i18n="empty">还没有下载任务。</p>
+      </section>
+
+      <details class="card settings-card" id="settingsCard" hidden>
+        <summary data-i18n="settingsTitle">连接设置</summary>
+        <form id="settingsForm">
+          <div class="grid2">
+            <label class="field">
+              <span data-i18n="webuiUrl">WebUI 地址</span>
+              <input id="webuiUrl" type="url" placeholder="http://127.0.0.1:8080" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span data-i18n="username">用户名</span>
+              <input id="username" type="text" autocomplete="username" />
+            </label>
+            <label class="field">
+              <span data-i18n="password">密码</span>
+              <input id="password" type="password" autocomplete="new-password" placeholder="留空表示不修改" />
+            </label>
+            <label class="field">
+              <span data-i18n="fileRoot">下载根目录（可选）</span>
+              <input id="fileRoot" type="text" placeholder="默认使用主站文件根目录" autocomplete="off" />
+            </label>
+          </div>
+          <label class="check"><input id="autoCleanup" type="checkbox" /> <span data-i18n="autoCleanup">任务完成后停止做种并删除任务（保留文件）</span></label>
+          <label class="check"><input id="insecureTls" type="checkbox" /> <span data-i18n="insecureTls">允许自签名 HTTPS 证书</span></label>
+          <div class="card-actions">
+            <button class="btn ghost" id="testConn" type="button" data-i18n="test">测试连接</button>
+            <button class="btn primary" type="submit" data-i18n="save">保存</button>
+          </div>
+          <p class="settings-result" id="settingsResult" hidden></p>
+        </form>
+      </details>
+
+      <footer class="plugin-foot">
+        <span data-i18n="footHint">下载由本机 qBittorrent 完成，配置仅保存在本机。</span>
+      </footer>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+    <div class="modal" id="modal" hidden>
+      <div class="modal-card">
+        <h3 id="modalTitle">确认</h3>
+        <p id="modalText"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" id="modalCancel" type="button" data-i18n="cancel">取消</button>
+          <button class="btn danger" id="modalOk" type="button" data-i18n="confirm">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

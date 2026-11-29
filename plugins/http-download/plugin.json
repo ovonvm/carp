@@ -1,0 +1,19 @@
+{
+  "id": "http-download",
+  "name": "离线下载",
+  "version": "0.1.4",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "由服务器抓取普通 HTTP(S) 链接，保存到你的文件目录",
+  "author": "carp2",
+  "server": "server/index.mjs",
+  "permissions": ["http:route", "fs:read", "fs:write"],
+  "client": {
+    "entry": "client/index.html",
+    "nav": [{ "path": "client/index.html", "label": "离线下载", "placement": "sidebar" }]
+  },
+  "defaultEnabled": false,
+  "settings": [
+    { "key": "maxMb", "type": "number", "default": 10240, "label": "单任务大小上限（MB）" },
+    { "key": "allowPrivate", "type": "boolean", "default": false, "label": "允许内网地址（仅调试）" }
+  ]
+}

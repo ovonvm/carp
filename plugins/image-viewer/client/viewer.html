@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>图片预览</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="viewer.css?v=0.2.1" />
+  </head>
+  <body>
+    <div class="viewer-shell">
+      <header class="viewer-head">
+        <div class="viewer-title">
+          <strong id="name">图片预览</strong>
+          <span id="meta" class="viewer-meta"></span>
+        </div>
+        <button id="close" class="viewer-close" type="button">关闭</button>
+      </header>
+      <main class="viewer-stage">
+        <p id="loading" class="viewer-note">正在打开…</p>
+        <div id="error" class="viewer-error" hidden>
+          <p id="error-text"></p>
+          <p class="viewer-hint">关闭后回到文件页，可下载原文件或用其他方式打开。</p>
+        </div>
+        <div id="image-wrap" class="image-wrap" hidden>
+          <img id="image" alt="" draggable="false" />
+        </div>
+      </main>
+      <footer class="viewer-toolbar" id="toolbar" hidden>
+        <div class="viewer-tools-group">
+          <button type="button" data-action="zoom-out" title="缩小（-）" aria-label="缩小">−</button>
+          <span id="zoom-label" class="viewer-zoom" aria-live="polite">100%</span>
+          <button type="button" data-action="zoom-in" title="放大（+）" aria-label="放大">＋</button>
+        </div>
+        <div class="viewer-tools-group">
+          <button type="button" data-action="fit" title="适应窗口（0）">适应</button>
+          <button type="button" data-action="actual" title="原始大小（1）">1:1</button>
+          <button type="button" data-action="rotate-left" title="向左旋转（R）">↺</button>
+          <button type="button" data-action="rotate-right" title="向右旋转">↻</button>
+          <button type="button" data-action="reset" title="重置">重置</button>
+        </div>
+        <span class="viewer-tip">滚轮缩放 · 拖拽平移 · 双击切换</span>
+      </footer>
+    </div>
+    <script src="viewer.js?v=0.2.1"></script>
+  </body>
+</html>

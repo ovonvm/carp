@@ -1,0 +1,43 @@
+/* 极光 · 基础：把原先主体内置的浅紫工作区视觉收进插件；主题强调色仍跟随品牌。 */
+html[data-skin="aurora-base"] {
+  --radius: 14px;
+  --radius-sm: 10px;
+  --bg: #f2f3f8;
+  --surface-2: #f7f8fc;
+  --border: #e6e8f0;
+  --border-strong: #d7dbe7;
+  --muted: #6b7180;
+  --muted-2: #9aa0ad;
+  --shadow: 0 1px 2px rgb(16 18 32 / 5%), 0 10px 28px rgb(16 18 32 / 6%);
+  --shadow-lift: 0 12px 30px rgb(16 18 32 / 10%);
+}
+html[data-skin="aurora-base"] body {
+  background:
+    radial-gradient(900px 420px at 88% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--bg);
+}
+html[data-skin="aurora-base"] .topbar-b {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  border-bottom-color: color-mix(in srgb, var(--border) 80%, transparent);
+}
+html[data-skin="aurora-base"] .shell-b .topbar-b .brand-logo {
+  background: linear-gradient(135deg, #8b7bff, #6d5cff);
+}
+html[data-skin="aurora-base"] .brand-logo {
+  background: linear-gradient(135deg, #8b7bff, #6d5cff);
+}
+html[data-mode="dark"][data-skin="aurora-base"] {
+  --bg: #08090d;
+  --surface: #14161d;
+  --surface-2: #0f1116;
+  --border: #242734;
+  --border-strong: #343848;
+  --muted: #9aa1b2;
+  --muted-2: #6c7284;
+}
+html[data-mode="dark"][data-skin="aurora-base"] body {
+  background:
+    radial-gradient(900px 420px at 88% -10%, rgb(139 123 255 / 10%), transparent 70%),
+    var(--bg);
+}

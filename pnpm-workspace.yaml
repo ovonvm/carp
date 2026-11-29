@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+
+# pnpm 10 默认禁止依赖的安装脚本；esbuild 需要它来放置平台二进制
+onlyBuiltDependencies:
+  - esbuild

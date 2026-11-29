@@ -1,0 +1,149 @@
+[hidden] {
+  display: none !important;
+}
+
+.plugin-shell {
+  animation: qbt-in 0.18s ease-out;
+}
+
+@keyframes qbt-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.status.ok {
+  border-color: color-mix(in srgb, var(--ok) 28%, var(--border));
+  color: var(--ok);
+}
+
+.status.bad {
+  border-color: color-mix(in srgb, var(--danger) 28%, var(--border));
+  color: var(--danger);
+}
+
+.settings-card summary::before {
+  content: "⚙";
+  margin-right: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-card .field input[type="password"]::placeholder {
+  color: var(--muted);
+}
+
+.toast.error {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  color: var(--danger);
+}
+
+.toast.warn {
+  border-color: color-mix(in srgb, #d97706 35%, var(--border));
+  color: #b45309;
+}
+
+.task-table td:first-child {
+  max-width: 380px;
+}
+
+@media (max-width: 640px) {
+  .plugin-shell {
+    padding: 16px 13px 22px;
+  }
+
+  .plugin-head h1 {
+    font-size: 20px;
+  }
+
+  .plugin-head .head-actions {
+    gap: 6px;
+  }
+
+  .plugin-head .head-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .status {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .card-head {
+    padding: 14px;
+  }
+
+  .setup-card,
+  .add-card,
+  .settings-card {
+    padding: 14px;
+  }
+
+  .task-mobile {
+    padding: 12px 14px;
+  }
+
+  .task-mobile .name {
+    max-width: calc(100vw - 150px);
+  }
+}
+.file-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.file-pick-row .hint {
+  margin: 0;
+}
+
+.file-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+.file-list .file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list .file-size {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .file-list li {
+    flex-wrap: wrap;
+  }
+
+  .file-list .file-size {
+    margin-left: 0;
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "id": "preview-common",
+  "name": "常用格式预览",
+  "version": "1.1.3",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "压缩包、Office 文档、文本/代码、3D/EPUB/邮件/CAD 的只读预览合集；可在插件设置里按类别关闭。",
+  "author": "carp2",
+  "permissions": [
+    "ui:preview",
+    "ui:float"
+  ],
+  "isolation": "process",
+  "viewers": [
+    {
+      "id": "zip",
+      "label": "压缩包",
+      "ext": [
+        "zip"
+      ],
+      "entry": "archive/client/viewer.html",
+      "priority": 700,
+      "setting": "archive",
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "office",
+      "label": "Office 文档",
+      "ext": [
+        "docx",
+        "xlsx",
+        "xls",
+        "pptx"
+      ],
+      "entry": "office/client/viewer.html",
+      "priority": 800,
+      "setting": "office",
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "text",
+      "label": "文本 / 代码",
+      "ext": [
+        "txt",
+        "md",
+        "markdown",
+        "log",
+        "json",
+        "jsonc",
+        "csv",
+        "tsv",
+        "xml",
+        "yaml",
+        "yml",
+        "ini",
+        "toml",
+        "conf",
+        "sh",
+        "bash",
+        "bat",
+        "ps1",
+        "py",
+        "js",
+        "mjs",
+        "cjs",
+        "ts",
+        "vue",
+        "css",
+        "html",
+        "htm",
+        "sql",
+        "srt",
+        "vtt"
+      ],
+      "entry": "text/client/viewer.html",
+      "priority": 900,
+      "setting": "text",
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "model",
+      "label": "3D 模型",
+      "ext": [
+        "glb",
+        "gltf",
+        "stl",
+        "obj",
+        "fbx"
+      ],
+      "entry": "extra/client/viewer.html",
+      "priority": 650,
+      "setting": "extra",
+      "limits": {
+        "maxBytes": 100663296
+      },
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "epub",
+      "label": "EPUB 电子书",
+      "ext": [
+        "epub"
+      ],
+      "entry": "extra/client/viewer.html",
+      "priority": 650,
+      "setting": "extra",
+      "limits": {
+        "maxBytes": 67108864
+      },
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "email",
+      "label": "邮件",
+      "ext": [
+        "eml"
+      ],
+      "entry": "extra/client/viewer.html",
+      "priority": 650,
+      "setting": "extra",
+      "limits": {
+        "maxBytes": 25165824
+      },
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    },
+    {
+      "id": "cad",
+      "label": "CAD 图纸（DXF）",
+      "ext": [
+        "dxf"
+      ],
+      "entry": "extra/client/viewer.html",
+      "priority": 650,
+      "setting": "extra",
+      "limits": {
+        "maxBytes": 25165824
+      },
+      "surface": "float",
+      "float": {
+        "width": 960,
+        "height": 680,
+        "minWidth": 560,
+        "minHeight": 400,
+        "resizable": true,
+        "closeMode": "stop",
+        "autoCollapse": false,
+        "aspectRatio": 1.41176
+      }
+    }
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "archive",
+      "type": "boolean",
+      "default": true,
+      "label": "压缩包预览（zip）",
+      "hint": "zip / 7z / rar 的只读目录与单文件预览"
+    },
+    {
+      "key": "office",
+      "type": "boolean",
+      "default": true,
+      "label": "Office 文档预览（docx/xlsx/pptx）",
+      "hint": "docx / xlsx / pptx 转为只读页面预览"
+    },
+    {
+      "key": "text",
+      "type": "boolean",
+      "default": true,
+      "label": "文本与代码高亮预览",
+      "hint": "纯文本、代码与日志的高亮阅读"
+    },
+    {
+      "key": "extra",
+      "type": "boolean",
+      "default": true,
+      "label": "扩展格式预览（3D/EPUB/邮件/CAD）",
+      "hint": "3D 模型、EPUB、邮件与 CAD 等扩展格式"
+    }
+  ]
+}

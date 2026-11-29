@@ -1,0 +1,13 @@
+{
+  "id": "ui-skin",
+  "name": "极光皮肤",
+  "version": "1.1.0",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "为 carp2 提供「极光 · 基础 / 极光 · 完整」两套外观皮肤：浅紫工作区、玻璃顶栏、渐变强调与光晕背景；仅覆盖设计令牌与装饰，不改布局与交互。",
+  "author": "carp2",
+  "permissions": [
+    "ui:style"
+  ],
+  "client": "client/index.js",
+  "defaultEnabled": false
+}

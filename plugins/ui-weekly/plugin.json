@@ -1,0 +1,18 @@
+{
+  "id": "ui-weekly",
+  "name": "七日皮肤",
+  "version": "1.0.0",
+  "engine": ">=1.0.0 <3.0.0",
+  "description": "一套随星期轮换的七日皮肤：抽屉、归港、保质期、留白、晾晒、电台、生长。除了颜色与材质，还带一层由 JS 缓慢驱动的环境动效；每天换一套，也可以固定一套。",
+  "author": "carp2",
+  "permissions": [
+    "ui:style"
+  ],
+  "client": {
+    "entry": "client/index.js",
+    "skin": {
+      "css": "client/skins/weekly.css"
+    }
+  },
+  "defaultEnabled": true
+}

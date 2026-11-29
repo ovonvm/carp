@@ -1,0 +1,68 @@
+/* 极光皮肤：只做视觉增强，不改结构。 */
+html[data-skin="aurora"] {
+  --accent: #6d5cff;
+  --accent-strong: #5a48ef;
+  --accent-weak: #e9e7ff;
+  --shadow-lift: 0 16px 40px rgb(76 61 190 / 16%);
+}
+html[data-skin="aurora"] body {
+  background:
+    radial-gradient(760px 380px at 92% -12%, rgb(139 123 255 / 26%), transparent 68%),
+    radial-gradient(620px 320px at -8% 12%, rgb(34 211 238 / 16%), transparent 70%),
+    var(--bg);
+}
+html[data-skin="aurora"] .topbar-b {
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 50%) inset, 0 10px 30px rgb(24 20 60 / 6%);
+}
+html[data-skin="aurora"] .module-link.active::after {
+  background: linear-gradient(90deg, #7c5cff, #22d3ee);
+  height: 3px;
+}
+html[data-skin="aurora"] .btn-primary {
+  background: linear-gradient(135deg, #7c5cff, #22d3ee);
+  box-shadow: 0 6px 18px rgb(109 92 255 / 32%);
+}
+html[data-skin="aurora"] .btn-primary:hover:not(:disabled) {
+  filter: saturate(115%) brightness(1.04);
+  background: linear-gradient(135deg, #6d5cff, #22d3ee);
+}
+html[data-skin="aurora"] .side-link.router-link-active {
+  background: linear-gradient(90deg, rgb(124 92 255 / 16%), rgb(34 211 238 / 8%));
+  box-shadow: inset 2px 0 0 #7c5cff;
+}
+html[data-skin="aurora"] .file-card:hover {
+  box-shadow: 0 16px 36px rgb(76 61 190 / 14%), 0 0 0 1px rgb(124 92 255 / 18%);
+}
+html[data-skin="aurora"] .file-card.picked {
+  box-shadow: 0 0 0 1px rgb(124 92 255 / 55%), 0 10px 26px rgb(124 92 255 / 16%);
+}
+html[data-skin="aurora"] .chip.on {
+  background: linear-gradient(135deg, #6d5cff, #4f46e5);
+  border-color: transparent;
+  color: #fff;
+}
+html[data-skin="aurora"] .selstrip {
+  border-color: rgb(124 92 255 / 55%);
+  background: linear-gradient(90deg, rgb(124 92 255 / 12%), rgb(34 211 238 / 8%));
+}
+html[data-skin="aurora"] .searchbox,
+html[data-skin="aurora"] .top-search {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+html[data-skin="aurora"] .panel,
+html[data-skin="aurora"] .dialog {
+  box-shadow: 0 22px 60px rgb(30 24 80 / 12%);
+}
+html[data-mode="dark"][data-skin="aurora"] {
+  --accent: #8b7bff;
+  --accent-weak: #211f3d;
+  --shadow-lift: 0 18px 46px rgb(0 0 0 / 45%);
+}
+html[data-mode="dark"][data-skin="aurora"] body {
+  background:
+    radial-gradient(760px 380px at 92% -12%, rgb(139 123 255 / 24%), transparent 66%),
+    radial-gradient(620px 320px at -8% 12%, rgb(34 211 238 / 12%), transparent 72%),
+    var(--bg);
+}

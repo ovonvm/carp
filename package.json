@@ -1,0 +1,48 @@
+{
+  "name": "carp2",
+  "version": "6.1.4",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm run build:shared && pnpm run build:server && pnpm run build:web",
+    "build:shared": "pnpm --filter @carp2/shared run build",
+    "build:server": "pnpm --filter @carp2/server run build",
+    "build:web": "pnpm --filter @carp2/web run build",
+    "dev": "pnpm --parallel --filter @carp2/shared --filter @carp2/server --filter @carp2/web run dev",
+    "start": "node packages/server/dist/index.js",
+    "test": "vitest run",
+    "typecheck": "pnpm --filter @carp2/web run typecheck",
+    "lint": "eslint .",
+    "release:win": "node scripts/build-release.mjs --platform win",
+    "release:linux": "node scripts/build-release.mjs --platform linux",
+    "release": "node scripts/build-release.mjs --platform win && node scripts/build-release.mjs --platform linux",
+    "build:plugins": "node scripts/build-plugins.mjs",
+    "docs:dev": "vitepress dev site",
+    "docs:build": "vitepress build site",
+    "docs:preview": "vitepress preview site",
+    "plugin:new": "node scripts/create-plugin.mjs",
+    "plugin:pack": "node scripts/pack-plugin.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "docx-preview": "^0.4.1",
+    "dxf-parser": "^1.1.2",
+    "epubjs": "^0.3.93",
+    "eslint": "^10.15.0",
+    "highlight.js": "^11.12.0",
+    "jszip": "^3.10.2",
+    "postal-mime": "^4.2.1",
+    "pptx-preview": "^1.0.7",
+    "three": "^0.187.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vitepress": "1.6.4",
+    "vitest": "^5.1.1",
+    "xlsx": "^0.18.5"
+  }
+}
