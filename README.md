@@ -4,7 +4,16 @@
 
 照片、合同、写到一半的信，都在自己的机器上。上传、预览、分享、回收，四件事做好就够了；目录由你决定。
 
-5.0 是一次从 0 开始的重写：Node + TypeScript、Vue 3、SQLite。旧版 2.x 是 Go 单文件项目，代码保留在 [`legacy-2.x`](https://github.com/ovonvm/carp/tree/legacy-2.x)，不再继续维护。
+5.0 是一次从 0 开始的重写：Node + TypeScript、Vue 3、SQLite。旧版 2.x 是 Go 单文件项目，保留在 [`legacy-2.x`](https://github.com/ovonvm/carp/tree/legacy-2.x) 分支并独立发布（最新 v2.4.0）。仓库默认分支 `main` 是 6.x 主线，本 README 与文档站默认介绍 6.x。
+
+## 两个版本
+
+| 版本 | 分支 | 技术栈 | 说明 |
+| --- | --- | --- | --- |
+| Carp 6.x | `main`（默认分支） | Node + TypeScript、Vue 3、SQLite | 当前主线，本 README 与文档站默认介绍此版本。 |
+| Carp 2.x | [`legacy-2.x`](https://github.com/ovonvm/carp/tree/legacy-2.x) | Go 单文件、SQLite、原文件直存 | 独立发布，最新 [v2.4.0](https://github.com/ovonvm/carp/releases/tag/v2.4.0)；使用说明见该分支的 [README](https://github.com/ovonvm/carp/tree/legacy-2.x#readme) 与 [更新记录](https://github.com/ovonvm/carp/blob/legacy-2.x/CHANGELOG.md)。 |
+
+两条代码线的安装包、配置、数据结构和升级方式不通用。下载或升级前，请先确认自己使用的是 6.x 还是 2.x，并阅读对应分支的说明。
 
 ## 下载
 
