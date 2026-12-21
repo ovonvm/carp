@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	filessvc "carp/internal/app/files"
 	"carp/internal/domain/access"
 	domainfiles "carp/internal/domain/files"
 	"carp/internal/domain/transfer"
@@ -41,6 +42,7 @@ type Service struct {
 	db       *sqlstore.DB
 	registry *storagereg.Registry
 	fetch    *fetch.Client
+	files    *filessvc.Service
 	log      *slog.Logger
 	now      func() time.Time
 
@@ -66,6 +68,9 @@ type Options struct {
 	// DataDir is the Carp data directory; qb jobs download below
 	// <DataDir>/tmp/qb. Required when QB is set.
 	DataDir string
+	// Files shares the direct-storage tree lock with uploads and filesystem
+	// sync. It may be nil in unit tests that do not run those components.
+	Files *filessvc.Service
 }
 
 // New builds the service. concurrency is the number of simultaneous HTTP
@@ -83,6 +88,7 @@ func New(db *sqlstore.DB, registry *storagereg.Registry, fetcher *fetch.Client, 
 		now:      func() time.Time { return time.Now().UTC() },
 		sem:      make(chan struct{}, concurrency),
 		ctxMap:   make(map[string]context.CancelFunc),
+		files:    o.Files,
 		dataDir:  o.DataDir,
 		qbActive: make(map[string]struct{}),
 	}
@@ -383,23 +389,11 @@ func (s *Service) download(ctx context.Context, t transfer.Transfer, startedAt t
 		return err
 	}
 	sha := hex.EncodeToString(h.Sum(nil))
-	if err := store.PublishPath(tmpPath, sha); err != nil {
-		return err
-	}
-	keep = true
-
-	blob, created, err := s.db.InsertBlobInPolicy(ctx, policyID, sha, written)
-	if err != nil {
-		// The bytes are already published but no blobs row points at them; drop
-		// the object so a failed insert cannot leave an orphan that no GC pass
-		// ever finds (unless another writer created the row meanwhile).
-		if _, lookErr := s.db.BlobBySHAInPolicy(ctx, policyID, sha); lookErr != nil {
-			_ = store.Remove(sha)
-		}
-		return err
-	}
-
 	sc := access.UserScope(t.OwnerID, false)
+	if s.files != nil {
+		s.files.LockTree()
+		defer s.files.UnlockTree()
+	}
 	parent, err := s.db.NodeByID(ctx, sc, t.ParentID)
 	if err != nil {
 		return err
@@ -408,23 +402,38 @@ func (s *Service) download(ctx context.Context, t transfer.Transfer, startedAt t
 	if err != nil {
 		return err
 	}
+	relPath := domainfiles.ChildPath(parent.Path, name)
+	diskPath := domainfiles.DiskPath(t.OwnerID, parent.GroupID, relPath)
+	exists, err := store.Exists(diskPath)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return apperr.ErrNameConflict.WithReason("disk_path_exists")
+	}
+	if err := store.WriteFromTemp(tmpPath, diskPath); err != nil {
+		return err
+	}
+	keep = true
+	info, err := store.StatPath(diskPath)
+	if err != nil {
+		_ = store.RemovePath(diskPath)
+		return err
+	}
 	node, err := s.db.CommitCompletedUpload(ctx, sc, sqlstore.CompletedUploadInput{
 		ParentID:        t.ParentID,
 		StoragePolicyID: policyID,
 		Name:            name,
-		Path:            domainfiles.ChildPath(parent.Path, name),
+		Path:            relPath,
 		Mime:            mimeFor(name),
 		SHA256:          sha,
 		Size:            written,
-		BlobID:          blob.ID,
-		IncrementRef:    !created,
+		DiskPath:        diskPath,
+		MtimeNS:         info.ModTime().UnixNano(),
 		CreatedAt:       s.now(),
 	})
 	if err != nil {
-		// Compensate the blob so a failed commit leaves no orphan refcount.
-		if remaining, derr := s.db.DecRef(ctx, blob.ID); derr == nil && remaining == 0 && created {
-			_ = store.Remove(sha)
-		}
+		_ = store.RemovePath(diskPath)
 		return err
 	}
 	size := written

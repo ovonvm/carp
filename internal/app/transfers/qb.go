@@ -5,8 +5,11 @@ package transfers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -387,13 +390,18 @@ func (s *Service) importQB(ctx context.Context, t transfer.Transfer, info qb.Tor
 		return
 	}
 
+	if s.files != nil {
+		s.files.LockTree()
+		defer s.files.UnlockTree()
+	}
+	sc := access.UserScope(t.OwnerID, false)
+	parent, perr := s.db.NodeByID(ctx, sc, t.ParentID)
+	if perr != nil {
+		s.failQB(ctx, t, "目标文件夹不存在")
+		return
+	}
 	policyID := t.StoragePolicyID
 	if policyID == 0 {
-		parent, perr := s.db.NodeByID(ctx, access.UserScope(t.OwnerID, false), t.ParentID)
-		if perr != nil {
-			s.failQB(ctx, t, "目标文件夹不存在")
-			return
-		}
 		if policyID, perr = s.policyFor(ctx, parent); perr != nil {
 			s.failQB(ctx, t, errMessage(perr))
 			return
@@ -412,62 +420,105 @@ func (s *Service) importQB(ctx context.Context, t transfer.Transfer, info qb.Tor
 		return
 	}
 
-	sc := access.UserScope(t.OwnerID, false)
+	topName := plan.topName(t.Name)
+	free, err := s.db.FreeName(ctx, sc, t.ParentID, topName, 0)
+	if err != nil {
+		s.failQB(ctx, t, errMessage(err))
+		return
+	}
+	rootRel := domainfiles.ChildPath(parent.Path, free)
+	if exists, xerr := store.Exists(domainfiles.DiskPath(t.OwnerID, parent.GroupID, rootRel)); xerr != nil {
+		s.failQB(ctx, t, errMessage(xerr))
+		return
+	} else if exists {
+		s.failQB(ctx, t, "目标目录中已存在同名文件")
+		return
+	}
+
 	var (
-		created   []string
-		entries   []sqlstore.QBImportEntry
-		first     int64
-		firstInc  bool
-		firstSize int64
+		entries     []sqlstore.QBImportEntry
+		copied      []string
+		topDiskPath string
+		topSHA256   string
+		topMtimeNS  int64
 	)
-	copyOne := func(disk string) (blobID int64, size int64, isNew bool, err error) {
+	rollback := func() {
+		for i := len(copied) - 1; i >= 0; i-- {
+			_ = store.RemovePath(copied[i])
+		}
+	}
+	copyOne := func(disk, relPath string) (sha string, size, mtimeNS int64, err error) {
 		src, oerr := os.Open(disk)
 		if oerr != nil {
-			return 0, 0, false, fmt.Errorf("打开下载文件失败: %w", oerr)
+			return "", 0, 0, fmt.Errorf("打开下载文件失败: %w", oerr)
 		}
-		sha, size, perr := store.Put(ctx, src)
-		_ = src.Close()
-		if perr != nil {
-			return 0, 0, false, fmt.Errorf("写入存储失败: %w", perr)
+		defer func() { _ = src.Close() }()
+		fi, serr := src.Stat()
+		if serr != nil {
+			return "", 0, 0, fmt.Errorf("读取下载文件失败: %w", serr)
 		}
-		blob, isNew, berr := s.db.InsertBlobInPolicy(ctx, policyID, sha, size)
-		if berr != nil {
-			return 0, 0, false, berr
+		tmp, terr := os.CreateTemp(store.TempDir(), "qb-import-*")
+		if terr != nil {
+			return "", 0, 0, fmt.Errorf("创建导入临时文件失败: %w", terr)
 		}
-		if isNew {
-			created = append(created, sha)
+		tmpPath := tmp.Name()
+		defer func() { _ = os.Remove(tmpPath) }()
+		h := sha256.New()
+		size, err = io.Copy(io.MultiWriter(tmp, h), src)
+		if err == nil {
+			err = tmp.Sync()
 		}
-		return blob.ID, size, isNew, nil
+		if cerr := tmp.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return "", 0, 0, fmt.Errorf("读取下载文件失败: %w", err)
+		}
+		sha = hex.EncodeToString(h.Sum(nil))
+		diskPath := domainfiles.DiskPath(t.OwnerID, parent.GroupID, relPath)
+		if exists, xerr := store.Exists(diskPath); xerr != nil {
+			return "", 0, 0, xerr
+		} else if exists {
+			return "", 0, 0, apperr.ErrNameConflict.WithReason("disk_path_exists")
+		}
+		if werr := store.WriteFromTemp(tmpPath, diskPath); werr != nil {
+			return "", 0, 0, fmt.Errorf("写入存储失败: %w", werr)
+		}
+		return sha, size, fi.ModTime().UnixNano(), nil
 	}
 
 	if plan.single {
-		blobID, size, isNew, cerr := copyOne(plan.entries[0].disk)
+		sha, _, mtimeNS, cerr := copyOne(plan.entries[0].disk, rootRel)
 		if cerr != nil {
 			s.failQB(ctx, t, errMessage(cerr))
 			return
 		}
-		first, firstSize, firstInc = blobID, size, !isNew
+		topDiskPath = domainfiles.DiskPath(t.OwnerID, parent.GroupID, rootRel)
+		topSHA256 = sha
+		topMtimeNS = mtimeNS
+		copied = append(copied, topDiskPath)
+		entries = nil
 	} else {
 		for _, e := range plan.entries {
-			blobID, size, isNew, cerr := copyOne(e.disk)
+			relPath := rootRel + "/" + strings.Join(e.segs, "/")
+			sha, size, mtimeNS, cerr := copyOne(e.disk, relPath)
 			if cerr != nil {
-				s.rollbackQBImport(store, created)
+				rollback()
 				s.failQB(ctx, t, errMessage(cerr))
 				return
 			}
+			diskPath := domainfiles.DiskPath(t.OwnerID, parent.GroupID, relPath)
+			copied = append(copied, diskPath)
 			entries = append(entries, sqlstore.QBImportEntry{
-				Segs: e.segs, Size: size, BlobID: blobID, IncrementRef: !isNew,
-				Mime: mimeFor(e.segs[len(e.segs)-1]),
+				Segs: e.segs, Size: size, Mime: mimeFor(e.segs[len(e.segs)-1]),
+				DiskPath: diskPath, SHA256: sha, MtimeNS: mtimeNS,
 			})
 		}
 	}
 
-	topName := plan.topName(t.Name)
-	free, err := s.db.FreeName(ctx, sc, t.ParentID, topName, 0)
-	if err != nil {
-		s.rollbackQBImport(store, created)
-		s.failQB(ctx, t, errMessage(err))
-		return
+	topSize := int64(0)
+	if plan.single {
+		topSize = plan.total
 	}
 	node, err := s.db.CommitQBImport(ctx, sc, sqlstore.QBImportInput{
 		TransferID:      t.ID,
@@ -475,15 +526,16 @@ func (s *Service) importQB(ctx context.Context, t transfer.Transfer, info qb.Tor
 		StoragePolicyID: policyID,
 		TopName:         free,
 		TopIsFile:       plan.single,
-		TopSize:         firstSize,
-		TopBlobID:       first,
-		TopIncrementRef: firstInc,
+		TopSize:         topSize,
 		TopMime:         mimeFor(free),
+		TopDiskPath:     topDiskPath,
+		TopSHA256:       topSHA256,
+		TopMtimeNS:      topMtimeNS,
 		Entries:         entries,
 		Now:             s.now(),
 	})
 	if err != nil {
-		s.rollbackQBImport(store, created)
+		rollback()
 		s.failQB(ctx, t, errMessage(err))
 		return
 	}
@@ -493,20 +545,6 @@ func (s *Service) importQB(ctx context.Context, t transfer.Transfer, info qb.Tor
 	// Delete the torrent and its files only after the job row is terminal;
 	// otherwise a crash in between would re-import the same torrent.
 	s.cleanupQBAsync(t)
-}
-
-// rollbackQBImport drops the blob references taken by a failed import; the
-// row disappears with its last reference and the object file follows.
-func (s *Service) rollbackQBImport(store interface{ Remove(string) error }, shas []string) {
-	for _, sha := range shas {
-		blob, err := s.db.BlobBySHA(context.Background(), sha)
-		if err != nil {
-			continue
-		}
-		if remaining, derr := s.db.DecRef(context.Background(), blob.ID); derr == nil && remaining == 0 {
-			_ = store.Remove(sha)
-		}
-	}
 }
 
 // qbImportFile is one regular file to import, with its path segments below the

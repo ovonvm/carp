@@ -117,6 +117,10 @@ type PolicyFsck struct {
 	SizeMismatches   []string
 	BadContent       []string
 	RefcountRepaired int
+	DirectFiles      int
+	DirectMissing    []string
+	DirectSize       []string
+	DirectBadContent []string
 }
 
 // FsckReport lists every consistency problem found by Fsck. The top-level lists
@@ -130,13 +134,18 @@ type FsckReport struct {
 	BrokenNodeBlobs  []int64
 	ForeignNodeBlobs []int64
 	RefcountRepaired int
+	DirectFiles      int
+	DirectMissing    []string
+	DirectSize       []string
+	DirectBadContent []string
 	Policies         []PolicyFsck
 }
 
 // Issues reports whether the check found anything that needs attention.
 func (r FsckReport) Issues() int {
 	return len(r.MissingFiles) + len(r.SizeMismatches) + len(r.BadContent) +
-		len(r.BrokenNodeBlobs) + len(r.ForeignNodeBlobs) + r.RefcountRepaired
+		len(r.BrokenNodeBlobs) + len(r.ForeignNodeBlobs) + r.RefcountRepaired +
+		len(r.DirectMissing) + len(r.DirectSize) + len(r.DirectBadContent)
 }
 
 // Fsck verifies that every blob row has a matching file of the right size (and
@@ -188,10 +197,40 @@ func Fsck(ctx context.Context, db *sqlstore.DB, registry *storagereg.Registry, v
 				}
 			}
 		}
+		direct, err := db.FileObjects(ctx, &root.ID)
+		if err != nil {
+			return rep, err
+		}
+		p.DirectFiles = len(direct)
+		for _, obj := range direct {
+			id := fmt.Sprintf("%d:%s", obj.NodeID, obj.DiskPath)
+			info, serr := store.StatPath(obj.DiskPath)
+			if serr != nil || !info.Mode().IsRegular() {
+				p.DirectMissing = append(p.DirectMissing, id)
+				continue
+			}
+			if info.Size() != obj.Size {
+				p.DirectSize = append(p.DirectSize, id)
+				continue
+			}
+			if verifyContent {
+				ok, verr := verifyDirectSHA(store, obj.DiskPath, obj.SHA256)
+				if verr != nil {
+					return rep, verr
+				}
+				if !ok {
+					p.DirectBadContent = append(p.DirectBadContent, id)
+				}
+			}
+		}
 		rep.Blobs += p.Blobs
 		rep.MissingFiles = append(rep.MissingFiles, p.MissingFiles...)
 		rep.SizeMismatches = append(rep.SizeMismatches, p.SizeMismatches...)
 		rep.BadContent = append(rep.BadContent, p.BadContent...)
+		rep.DirectFiles += p.DirectFiles
+		rep.DirectMissing = append(rep.DirectMissing, p.DirectMissing...)
+		rep.DirectSize = append(rep.DirectSize, p.DirectSize...)
+		rep.DirectBadContent = append(rep.DirectBadContent, p.DirectBadContent...)
 		rep.Policies = append(rep.Policies, p)
 	}
 
@@ -239,9 +278,26 @@ func Fsck(ctx context.Context, db *sqlstore.DB, registry *storagereg.Registry, v
 			"broken_node_blobs", len(rep.BrokenNodeBlobs),
 			"foreign_node_blobs", len(rep.ForeignNodeBlobs),
 			"refcount_repaired", rep.RefcountRepaired,
+			"direct_files", rep.DirectFiles,
+			"direct_missing", len(rep.DirectMissing),
+			"direct_size_mismatches", len(rep.DirectSize),
+			"direct_bad_content", len(rep.DirectBadContent),
 			"policies", len(rep.Policies))
 	}
 	return rep, nil
+}
+
+func verifyDirectSHA(store *local.Store, rel, want string) (bool, error) {
+	f, err := store.OpenPath(rel)
+	if err != nil {
+		return false, nil
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false, fmt.Errorf("read direct file %s: %w", rel, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)) == want, nil
 }
 
 func verifySHA(store *local.Store, sha string) (bool, error) {

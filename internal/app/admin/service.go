@@ -274,6 +274,8 @@ type Settings struct {
 	DefaultQuotaBytes   int64
 	AuditRetentionDays  int
 	TrashRetentionDays  int
+	AvatarGifEnabled    bool
+	AvatarGifMaxBytes   int64
 }
 
 // SettingsPatch is the PUT /admin/settings payload; nil fields are kept.
@@ -282,6 +284,8 @@ type SettingsPatch struct {
 	RegistrationEnabled *bool
 	DeletionEnabled     *bool
 	DefaultQuotaBytes   *int64
+	AvatarGifEnabled    *bool
+	AvatarGifMaxBytes   *int64
 }
 
 // GetSettings reads the settings with documented defaults.
@@ -290,6 +294,8 @@ func (s *Service) GetSettings(ctx context.Context, p access.Principal) (Settings
 		SiteName:           sqlstore.DefaultSiteName,
 		AuditRetentionDays: sqlstore.DefaultAuditRetentionDays,
 		TrashRetentionDays: sqlstore.DefaultTrashRetentionDays,
+		AvatarGifEnabled:   sqlstore.DefaultAvatarGifEnabled,
+		AvatarGifMaxBytes:  sqlstore.DefaultAvatarGifMaxBytes,
 	}
 	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingSiteName); err != nil {
 		return Settings{}, err
@@ -327,6 +333,19 @@ func (s *Service) GetSettings(ctx context.Context, p access.Principal) (Settings
 			out.TrashRetentionDays = n
 		}
 	}
+	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingAvatarGifEnabled); err != nil {
+		return Settings{}, err
+	} else if ok {
+		out.AvatarGifEnabled = v == "1" || strings.EqualFold(v, "true")
+	}
+	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingAvatarGifMaxBytes); err != nil {
+		return Settings{}, err
+	} else if ok {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil &&
+			n >= sqlstore.MinAvatarGifMaxBytes && n <= sqlstore.MaxAvatarGifMaxBytes {
+			out.AvatarGifMaxBytes = n
+		}
+	}
 	return out, nil
 }
 
@@ -344,6 +363,11 @@ func (s *Service) UpdateSettings(ctx context.Context, p access.Principal, patch 
 		}
 	}
 	if patch.DefaultQuotaBytes != nil && *patch.DefaultQuotaBytes < 0 {
+		return Settings{}, apperr.ErrBadRequest.WithReason(apperr.ReasonInvalidValue)
+	}
+	if patch.AvatarGifMaxBytes != nil &&
+		(*patch.AvatarGifMaxBytes < sqlstore.MinAvatarGifMaxBytes ||
+			*patch.AvatarGifMaxBytes > sqlstore.MaxAvatarGifMaxBytes) {
 		return Settings{}, apperr.ErrBadRequest.WithReason(apperr.ReasonInvalidValue)
 	}
 	registrationChanged := false
@@ -388,6 +412,21 @@ func (s *Service) UpdateSettings(ctx context.Context, p access.Principal, patch 
 	if patch.DefaultQuotaBytes != nil {
 		if err := s.db.SetSetting(ctx, sqlstore.SettingDefaultQuotaBytes,
 			strconv.FormatInt(*patch.DefaultQuotaBytes, 10)); err != nil {
+			return Settings{}, err
+		}
+	}
+	if patch.AvatarGifEnabled != nil {
+		v := "0"
+		if *patch.AvatarGifEnabled {
+			v = "1"
+		}
+		if err := s.db.SetSetting(ctx, sqlstore.SettingAvatarGifEnabled, v); err != nil {
+			return Settings{}, err
+		}
+	}
+	if patch.AvatarGifMaxBytes != nil {
+		if err := s.db.SetSetting(ctx, sqlstore.SettingAvatarGifMaxBytes,
+			strconv.FormatInt(*patch.AvatarGifMaxBytes, 10)); err != nil {
 			return Settings{}, err
 		}
 	}

@@ -71,7 +71,8 @@ type InitRequest struct {
 	SHA256    string // optional, enables instant upload
 }
 
-// InitResult is returned for both a new session and an instant upload.
+// InitResult is returned for a new upload session. DedupedNodeID is retained
+// for wire compatibility and is always nil: direct storage does not dedupe.
 type InitResult struct {
 	UploadID      string
 	PartSize      int64
@@ -81,9 +82,8 @@ type InitResult struct {
 }
 
 // Init validates the request, reserves quota and creates the session. The
-// parent is resolved and authorized by the handler. When the hash already
-// exists and its object is on disk the file node is created immediately
-// (instant upload), consuming quota instead of reserving it.
+// parent is resolved and authorized by the handler. A supplied hash is only a
+// checksum: every upload receives its own file, even when the bytes are equal.
 func (s *Service) Init(ctx context.Context, p access.Principal, parent domainfiles.Node, req InitRequest) (InitResult, error) {
 	if err := domainfiles.ValidateName(req.Name); err != nil {
 		return InitResult{}, err
@@ -119,21 +119,9 @@ func (s *Service) Init(ctx context.Context, p access.Principal, parent domainfil
 	if err != nil {
 		return InitResult{}, err
 	}
-	if req.SHA256 != "" {
-		node, hit, err := s.tryInstant(ctx, sc, parent, store, policyID, req)
-		if err != nil {
-			return InitResult{}, err
-		}
-		if hit {
-			id := node.ID
-			return InitResult{
-				UploadID:      "",
-				PartSize:      s.partSz,
-				PartsTotal:    0,
-				DedupedNodeID: &id,
-			}, nil
-		}
-	}
+	// Do not short-circuit known hashes into an existing node. The bytes must
+	// land as this file's own visible copy under its real name.
+	_ = store
 
 	now := s.now()
 	uploadID, err := idgen.Token(24)
@@ -172,48 +160,6 @@ func (s *Service) Init(ctx context.Context, p access.Principal, parent domainfil
 	}, nil
 }
 
-// tryInstant creates a node for an already stored object inside the same
-// policy. hit=false means the caller should fall back to a normal upload
-// session (dedup never crosses storage roots: the bytes must exist in this
-// policy's root).
-func (s *Service) tryInstant(ctx context.Context, sc access.Scope, parent domainfiles.Node, store *local.Store, policyID int64, req InitRequest) (domainfiles.Node, bool, error) {
-	blob, err := s.db.BlobBySHAInPolicy(ctx, policyID, req.SHA256)
-	if err != nil {
-		if apperr.CodeOf(err) == apperr.CodeNotFound {
-			return domainfiles.Node{}, false, nil
-		}
-		return domainfiles.Node{}, false, err
-	}
-	path, err := store.Path(blob.SHA256)
-	if err != nil {
-		return domainfiles.Node{}, false, nil
-	}
-	st, err := os.Stat(path)
-	if err != nil || st.Size() != req.Size {
-		// Blob row exists but the object is gone; treat as a normal upload.
-		return domainfiles.Node{}, false, nil
-	}
-	node, err := s.db.CommitCompletedUpload(ctx, sc, sqlstore.CompletedUploadInput{
-		ParentID:        parent.ID,
-		StoragePolicyID: policyID,
-		Name:            req.Name,
-		Path:            domainfiles.ChildPath(parent.Path, req.Name),
-		Mime:            mimeFor(req.Name),
-		SHA256:          blob.SHA256,
-		Size:            req.Size,
-		BlobID:          blob.ID,
-		IncrementRef:    true,
-		CreatedAt:       s.now(),
-	})
-	if err != nil {
-		return domainfiles.Node{}, false, err
-	}
-	s.audit(ctx, sc, "upload.instant", node.ID, map[string]any{
-		"owner_id": sc.UserID, "name": node.Name, "size": node.Size,
-	})
-	return node, true, nil
-}
-
 // PutPart streams one part into the temp area and records its metadata. A
 // repeated part overwrites the previous bytes (retry after a dropped
 // connection).
@@ -222,6 +168,8 @@ func (s *Service) PutPart(ctx context.Context, p access.Principal, uploadID stri
 		return err
 	}
 	defer s.release()
+	s.files.LockTree()
+	defer s.files.UnlockTree()
 
 	sc := access.ScopeFor(p)
 	up, err := s.db.UploadByID(ctx, sc, uploadID)
@@ -326,19 +274,25 @@ func (s *Service) Complete(ctx context.Context, p access.Principal, uploadID str
 		return domainfiles.Node{}, apperr.ErrBadRequest.WithReason(apperr.ReasonOutOfRange)
 	}
 
-	blob, created, err := s.db.InsertBlobInPolicy(ctx, up.StoragePolicyID, sum, size)
+	relPath := domainfiles.ChildPath(parent.Path, up.Name)
+	diskPath := domainfiles.DiskPath(sc.UserID, parent.GroupID, relPath)
+	exists, err := store.Exists(diskPath)
 	if err != nil {
 		_ = os.Remove(mergePath)
-		return domainfiles.Node{}, err
+		return domainfiles.Node{}, apperr.ErrInternal.WithCause(err)
 	}
-	if created {
-		if err := store.PublishPath(mergePath, sum); err != nil {
-			_ = os.Remove(mergePath)
-			_, _ = s.db.DecRef(ctx, blob.ID)
-			return domainfiles.Node{}, apperr.ErrInternal.WithCause(err)
-		}
-	} else {
+	if exists {
 		_ = os.Remove(mergePath)
+		return domainfiles.Node{}, apperr.ErrNameConflict
+	}
+	if err := store.WriteFromTemp(mergePath, diskPath); err != nil {
+		_ = os.Remove(mergePath)
+		return domainfiles.Node{}, apperr.ErrInternal.WithCause(err)
+	}
+	info, statErr := store.StatPath(diskPath)
+	if statErr != nil {
+		_ = store.RemovePath(diskPath)
+		return domainfiles.Node{}, apperr.ErrInternal.WithCause(statErr)
 	}
 
 	node, err := s.db.CommitCompletedUpload(ctx, sc, sqlstore.CompletedUploadInput{
@@ -346,20 +300,17 @@ func (s *Service) Complete(ctx context.Context, p access.Principal, uploadID str
 		ParentID:        parent.ID,
 		StoragePolicyID: up.StoragePolicyID,
 		Name:            up.Name,
-		Path:            domainfiles.ChildPath(parent.Path, up.Name),
+		Path:            relPath,
 		Mime:            mimeFor(up.Name),
 		SHA256:          sum,
 		Size:            up.Size,
-		BlobID:          blob.ID,
-		IncrementRef:    !created,
+		DiskPath:        diskPath,
+		MtimeNS:         info.ModTime().UnixNano(),
 		CreatedAt:       s.now(),
 	})
 	if err != nil {
-		// The node was not created: drop the reference and, when this upload
-		// created the object and nothing else points at it, the bytes too.
-		if remaining, derr := s.db.DecRef(ctx, blob.ID); derr == nil && remaining == 0 {
-			_ = store.Remove(sum)
-		}
+		// The node was not created: remove the newly installed visible file.
+		_ = store.RemovePath(diskPath)
 		return domainfiles.Node{}, err
 	}
 	for _, part := range parts {

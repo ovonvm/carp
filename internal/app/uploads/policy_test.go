@@ -2,6 +2,7 @@ package uploads
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -53,9 +54,8 @@ func (e *env) upload(t *testing.T, parent domainfiles.Node, name, body string) d
 	return node
 }
 
-// TestUploadSameContentInTwoPolicies pins the per-policy dedup key: identical
-// bytes in two roots are two blobs (one per root), and each node reads its own
-// copy through the policy store.
+// TestUploadSameContentInTwoPolicies checks that identical bytes in two roots
+// become two independent visible files in their respective policy stores.
 func TestUploadSameContentInTwoPolicies(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -72,36 +72,52 @@ func TestUploadSameContentInTwoPolicies(t *testing.T) {
 	if inSecond.StoragePolicyID == nil || *inSecond.StoragePolicyID != second.ID {
 		t.Fatalf("second node policy = %v, want %d", inSecond.StoragePolicyID, second.ID)
 	}
-	if inDefault.BlobID == nil || inSecond.BlobID == nil {
-		t.Fatal("nodes have no blob")
-	}
-	if *inDefault.BlobID == *inSecond.BlobID {
-		t.Fatal("both roots share one blob row; the key must be (policy, sha256)")
-	}
-
 	sha := sha256Hex([]byte(body))
-	blobDefault, err := e.db.BlobBySHAInPolicy(ctx, e.policy, sha)
+	if inDefault.BlobID != nil || inSecond.BlobID != nil {
+		t.Fatalf("direct files must not create legacy blob links: default=%v second=%v", inDefault.BlobID, inSecond.BlobID)
+	}
+	objDefault, err := e.db.FileObject(ctx, inDefault.ID)
 	if err != nil {
-		t.Fatalf("blob in default policy: %v", err)
+		t.Fatalf("default file object: %v", err)
 	}
-	blobSecond, err := e.db.BlobBySHAInPolicy(ctx, second.ID, sha)
+	objSecond, err := e.db.FileObject(ctx, inSecond.ID)
 	if err != nil {
-		t.Fatalf("blob in second policy: %v", err)
+		t.Fatalf("second file object: %v", err)
 	}
-	if blobDefault.ID == blobSecond.ID {
-		t.Fatal("BlobBySHAInPolicy returned the same row for two policies")
+	if objDefault.DiskPath == objSecond.DiskPath {
+		t.Fatalf("two policies share one disk path: %s", objDefault.DiskPath)
 	}
-	if _, err := e.db.BlobBySHAInPolicy(ctx, e.policy, strings.Repeat("0", 64)); apperr.CodeOf(err) != apperr.CodeNotFound {
-		t.Fatalf("unknown sha err = %v, want not found", err)
+	for _, item := range []struct {
+		node domainfiles.Node
+		obj  sqlstore.FileObject
+	}{{inDefault, objDefault}, {inSecond, objSecond}} {
+		if item.obj.SHA256 != sha || item.obj.Size != int64(len(body)) {
+			t.Fatalf("unexpected file object: %+v", item.obj)
+		}
+		store, err := e.files.Store(ctx, item.node)
+		if err != nil {
+			t.Fatalf("store for %s: %v", item.node.Name, err)
+		}
+		abs, err := store.Abs(item.obj.DiskPath)
+		if err != nil {
+			t.Fatalf("store path %s: %v", item.obj.DiskPath, err)
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil || string(data) != body {
+			t.Fatalf("stored %s = %q, %v", item.obj.DiskPath, data, err)
+		}
+	}
+	if _, err := e.db.BlobBySHAInPolicy(ctx, e.policy, sha); apperr.CodeOf(err) != apperr.CodeNotFound {
+		t.Fatalf("legacy blob lookup err = %v, want not found", err)
 	}
 
-	// Both files read back the right bytes from their own root.
+	// Both files read back the right bytes through the direct-storage path.
 	for _, n := range []domainfiles.Node{inDefault, inSecond} {
-		_, shaOut, _, store, err := e.files.Content(ctx, e.principal(), n.ID)
+		_, shaOut, _, _, err := e.files.Content(ctx, e.principal(), n.ID)
 		if err != nil {
 			t.Fatalf("content %s: %v", n.Name, err)
 		}
-		f, err := store.OpenFile(shaOut)
+		f, err := e.files.OpenFile(ctx, n, shaOut)
 		if err != nil {
 			t.Fatalf("open %s: %v", n.Name, err)
 		}
@@ -113,19 +129,26 @@ func TestUploadSameContentInTwoPolicies(t *testing.T) {
 		}
 	}
 
-	// A second upload of the same bytes inside the second policy dedupes to
-	// that policy's existing blob and does not create a third row.
-	dedup := e.upload(t, secondDir, "second-copy.txt", body)
-	if dedup.BlobID == nil || *dedup.BlobID != blobSecond.ID {
-		t.Fatalf("dedup blob = %v, want %d", dedup.BlobID, blobSecond.ID)
+	// A second upload of the same bytes inside the second policy is another
+	// independent file, not a link to the existing one.
+	duplicate := e.upload(t, secondDir, "second-copy.txt", body)
+	if duplicate.BlobID != nil {
+		t.Fatalf("duplicate has a legacy blob link: %v", duplicate.BlobID)
+	}
+	objDuplicate, err := e.db.FileObject(ctx, duplicate.ID)
+	if err != nil {
+		t.Fatalf("duplicate file object: %v", err)
+	}
+	if objDuplicate.DiskPath == objSecond.DiskPath {
+		t.Fatalf("duplicate shares disk path %s", objDuplicate.DiskPath)
 	}
 	var rows int
 	if err := e.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM blobs WHERE sha256 = ?`, sha).Scan(&rows); err != nil {
 		t.Fatalf("count blobs: %v", err)
 	}
-	if rows != 2 {
-		t.Fatalf("blob rows = %d, want 2", rows)
+	if rows != 0 {
+		t.Fatalf("legacy blob rows = %d, want 0", rows)
 	}
 }
 

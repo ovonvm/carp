@@ -64,6 +64,21 @@ func requestID(r *http.Request) string {
 	return ""
 }
 
+// withSecurityHeaders applies baseline protections to every response, including
+// the SPA shell, API responses and public share downloads. The CSP deliberately
+// does not set script-src/default-src: the SPA shell has inline boot/theme
+// scripts. It still hardens framing, base URLs, plugins and form targets.
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
 type statusRecorder struct {
 	http.ResponseWriter
 	status int

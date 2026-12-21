@@ -350,7 +350,7 @@ func runStorageMigrate(ctx context.Context, cfg config.Config, db *sqlstore.DB, 
 		log.Error("storage migrate failed", "err", err)
 		if errors.Is(err, storagemig.ErrSamePolicy) || errors.Is(err, storagemig.ErrSourceEnabled) ||
 			errors.Is(err, storagemig.ErrTargetDisabled) || errors.Is(err, storagemig.ErrPolicyBusy) ||
-			errors.Is(err, storagemig.ErrRefcountDrift) {
+			errors.Is(err, storagemig.ErrRefcountDrift) || errors.Is(err, storagemig.ErrDirectStoragePresent) {
 			return 2
 		}
 		return 1
@@ -408,13 +408,16 @@ func runAdmin(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slog
 		}
 		if len(rep.Policies) > 1 {
 			for _, p := range rep.Policies {
-				fmt.Printf("fsck policy: id=%d root=%s blobs=%d missing_files=%d size_mismatches=%d bad_content=%d\n",
-					p.PolicyID, p.RootPath, p.Blobs, len(p.MissingFiles), len(p.SizeMismatches), len(p.BadContent))
+				fmt.Printf("fsck policy: id=%d root=%s blobs=%d missing_files=%d size_mismatches=%d bad_content=%d direct_files=%d direct_missing=%d direct_size_mismatches=%d direct_bad_content=%d\n",
+					p.PolicyID, p.RootPath, p.Blobs, len(p.MissingFiles), len(p.SizeMismatches), len(p.BadContent),
+					p.DirectFiles, len(p.DirectMissing), len(p.DirectSize), len(p.DirectBadContent))
 			}
 		}
 		fmt.Printf("fsck: blobs=%d missing_files=%d size_mismatches=%d bad_content=%d broken_node_blobs=%d refcount_repaired=%d\n",
 			rep.Blobs, len(rep.MissingFiles), len(rep.SizeMismatches), len(rep.BadContent),
 			len(rep.BrokenNodeBlobs), rep.RefcountRepaired)
+		fmt.Printf("fsck direct: files=%d missing_files=%d size_mismatches=%d bad_content=%d\n",
+			rep.DirectFiles, len(rep.DirectMissing), len(rep.DirectSize), len(rep.DirectBadContent))
 		for _, sha := range rep.MissingFiles {
 			fmt.Printf("  missing file: %s\n", sha)
 		}
@@ -427,7 +430,17 @@ func runAdmin(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slog
 		for _, id := range rep.BrokenNodeBlobs {
 			fmt.Printf("  node with missing blob row: %d\n", id)
 		}
-		if len(rep.MissingFiles)+len(rep.SizeMismatches)+len(rep.BadContent)+len(rep.BrokenNodeBlobs) > 0 {
+		for _, id := range rep.DirectMissing {
+			fmt.Printf("  direct file missing: %s\n", id)
+		}
+		for _, id := range rep.DirectSize {
+			fmt.Printf("  direct file size mismatch: %s\n", id)
+		}
+		for _, id := range rep.DirectBadContent {
+			fmt.Printf("  direct file checksum mismatch: %s\n", id)
+		}
+		if len(rep.MissingFiles)+len(rep.SizeMismatches)+len(rep.BadContent)+len(rep.BrokenNodeBlobs)+
+			len(rep.DirectMissing)+len(rep.DirectSize)+len(rep.DirectBadContent) > 0 {
 			return 1
 		}
 		return 0
@@ -514,11 +527,13 @@ func runServe(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slog
 	shs := sharesvc.New(db, fls, log)
 	fetcher := fetch.New(cfg.AllowPrivateDownloads)
 	trs := transfersvc.New(db, registry, fetcher, log, budget.DownloadConcurrency,
-		transfersvc.Options{DataDir: cfg.DataDir})
+		transfersvc.Options{DataDir: cfg.DataDir, Files: fls})
 	adm := adminsvc.New(db, log)
 	initQB(ctx, cfg, adm, trs, log)
 	acc := accountsvc.New(db, ids, log)
 	grp := groupssvc.NewService(db, log)
+	acc.SetFiles(fls)
+	grp.SetFiles(fls)
 	runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
 
 	webFS, err := web.FS()
@@ -624,18 +639,52 @@ func maintenanceLoop(
 	defer ticker.Stop()
 	transfersTick := time.NewTicker(2 * time.Second)
 	defer transfersTick.Stop()
+	syncTick := time.NewTicker(10 * time.Second)
+	defer syncTick.Stop()
+	if cfg.WorkerMode == config.WorkerInternal {
+		runFilesystemSync(ctx, fls, log)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
+		case <-syncTick.C:
+			if cfg.WorkerMode == config.WorkerInternal {
+				runFilesystemSync(ctx, fls, log)
+			}
 		case <-transfersTick.C:
 			if cfg.WorkerMode == config.WorkerInternal {
 				trs.RunPending(ctx)
 				trs.RunQB(ctx)
 			}
 		}
+	}
+}
+
+// runFilesystemSync mirrors direct files between the disk tree and the node
+// table. It runs more often than the hourly maintenance pass so a file placed
+// in the data directory appears without an application action. Errors are
+// logged and retried on the next tick.
+func runFilesystemSync(ctx context.Context, fls *filessvc.Service, log *slog.Logger) {
+	rep, err := fls.SyncOnce(ctx)
+	if err != nil {
+		log.Warn("filesystem sync failed", "err", err)
+		return
+	}
+	if rep.AddedDirs+rep.AddedFiles+rep.UpdatedFiles+rep.Removed+
+		rep.AddedAssets+rep.UpdatedAssets+rep.RemovedAssets > 0 {
+		log.Info("filesystem sync completed",
+			"scopes", rep.Scopes,
+			"added_dirs", rep.AddedDirs,
+			"added_files", rep.AddedFiles,
+			"updated_files", rep.UpdatedFiles,
+			"removed", rep.Removed,
+			"added_assets", rep.AddedAssets,
+			"updated_assets", rep.UpdatedAssets,
+			"removed_assets", rep.RemovedAssets,
+		)
 	}
 }
 
@@ -663,16 +712,20 @@ func runWorker(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slo
 	shs := sharesvc.New(db, fls, log)
 	fetcher := fetch.New(cfg.AllowPrivateDownloads)
 	trs := transfersvc.New(db, registry, fetcher, log, budget.DownloadConcurrency,
-		transfersvc.Options{DataDir: cfg.DataDir})
+		transfersvc.Options{DataDir: cfg.DataDir, Files: fls})
 	adm := adminsvc.New(db, log)
 	initQB(ctx, cfg, adm, trs, log)
 	acc := accountsvc.New(db, ids, log)
+	acc.SetFiles(fls)
 	log.Info("carp worker started", "data_dir", cfg.DataDir, "version", version.Version)
 	runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
 	transfersTick := time.NewTicker(2 * time.Second)
 	defer transfersTick.Stop()
+	syncTick := time.NewTicker(10 * time.Second)
+	defer syncTick.Stop()
+	runFilesystemSync(ctx, fls, log)
 	for {
 		select {
 		case <-ctx.Done():
@@ -681,6 +734,8 @@ func runWorker(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slo
 			return 0
 		case <-ticker.C:
 			runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
+		case <-syncTick.C:
+			runFilesystemSync(ctx, fls, log)
 		case <-transfersTick.C:
 			trs.RunPending(ctx)
 			trs.RunQB(ctx)

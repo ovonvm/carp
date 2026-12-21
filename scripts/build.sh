@@ -11,7 +11,8 @@ if [ -z "$GO_BIN" ]; then
 fi
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 if [ -z "$NODE_BIN" ]; then
-  NODE_BIN="C:/Users/hm/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe"
+  echo "error: node was not found; set NODE_BIN or add node to PATH" >&2
+  exit 1
 fi
 if [ -z "${PNPM_JS:-}" ]; then
   if command -v pnpm >/dev/null 2>&1; then
@@ -91,7 +92,6 @@ cat > "$PKG_DIR/INSTALL.md" <<'INSTALLEOF'
 
 - `sudo ./install.sh`：安装为 systemd 服务（推荐）
 - `./carp serve`：便携直跑
-- 完整手册：https://ovonvm.github.io/carp/
 INSTALLEOF
 
 printf '%s\ncommit: %s\nbuilt: %s\n' "$VERSION" "$COMMIT" "$BUILD_TIME" > "$PKG_DIR/VERSION"
@@ -100,7 +100,7 @@ chmod +x "$PKG_DIR/install.sh" "$PKG_DIR/scripts/"*.sh "$PKG_DIR/carp"
 # Git Bash cannot store POSIX exec bits on NTFS, so build the tarball with
 # explicit modes instead of `tar -czf` (which would drop +x from carp/scripts).
 PY_BIN=""
-for cand in "${PYTHON_BIN:-}" "$(command -v python3 2>/dev/null || true)" "$(command -v python 2>/dev/null || true)" "C:/Users/hm/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe"; do
+for cand in "${PYTHON_BIN:-}" "$(command -v python3 2>/dev/null || true)" "$(command -v python 2>/dev/null || true)"; do
   if [ -n "$cand" ] && "$cand" -c 'import sys' >/dev/null 2>&1; then
     PY_BIN="$cand"
     break

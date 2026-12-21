@@ -87,6 +87,15 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (LoginResult, err
 	}
 
 	now := s.now().UTC()
+	if err := s.verifyWithLimit(ctx, user.PasswordHash, req.Password); err != nil {
+		// Record the failure for the real account, but never expose the lockout
+		// state before the password is known to be correct. Otherwise existing
+		// (locked) and unknown accounts produce different responses and the
+		// endpoint becomes a username oracle.
+		_ = s.recordFailure(ctx, user, now)
+		s.auditFailure(ctx, req, identifier)
+		return LoginResult{}, apperr.ErrInvalidCredentials
+	}
 	if user.Locked(now) {
 		retry := int(user.LockedUntil.Sub(now).Seconds())
 		if retry < 1 {
@@ -94,17 +103,6 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (LoginResult, err
 		}
 		s.auditFailure(ctx, req, identifier)
 		return LoginResult{}, apperr.ErrTooManyAttempts.WithReason(apperr.ReasonLocked).WithRetryAfter(retry)
-	}
-
-	if err := s.verifyWithLimit(ctx, user.PasswordHash, req.Password); err != nil {
-		delay := s.recordFailure(ctx, user, now)
-		s.auditFailure(ctx, req, identifier)
-		if delay > 0 {
-			return LoginResult{}, apperr.ErrTooManyAttempts.
-				WithReason(apperr.ReasonLocked).
-				WithRetryAfter(int(delay.Seconds()))
-		}
-		return LoginResult{}, apperr.ErrInvalidCredentials
 	}
 	// A correct password is required before the deletion hint is revealed, so
 	// the endpoint still does not leak account existence to strangers.

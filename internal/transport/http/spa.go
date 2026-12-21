@@ -307,7 +307,7 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, status int) 
 		if b.SiteName != "" {
 			siteName = b.SiteName
 		}
-		logo = logoURLFor(b.LogoBlobID)
+		logo = logoURLFor(b.logoVersion())
 		boot.FooterText = b.FooterText
 		boot.FooterLinks = b.FooterLinks
 	}

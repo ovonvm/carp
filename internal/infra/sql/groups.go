@@ -61,6 +61,9 @@ func (d *DB) CreateGroup(ctx context.Context, g groups.Group, managerID int64) (
 		if err != nil {
 			return fmt.Errorf("sqlstore: group root id: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO direct_dirs (node_id) VALUES (?)`, rootID); err != nil {
+			return fmt.Errorf("sqlstore: mark group root directory: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO group_members (group_id, user_id, role, created_at)
 			 VALUES (?, ?, 'manager', ?)`, id, managerID, now); err != nil {

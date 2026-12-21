@@ -21,6 +21,8 @@ export const useSiteStore = defineStore('site', () => {
   /** Per-route label (我的文件/分享/登录…), joined with the site name. */
   const pageTitle = ref('')
   const footerLinks = ref<SiteFooterLink[]>([])
+  const avatarGifEnabled = ref(true)
+  const avatarGifMaxBytes = ref(2 * 1024 * 1024)
 
   const hasLogo = computed(() => logoURL.value !== '')
   const titleLines = computed(() => loginTitle.value.split('\n').filter((line) => line.trim() !== ''))
@@ -42,6 +44,11 @@ export const useSiteStore = defineStore('site', () => {
         loginSubtitle.value = cfg.login.subtitle || DEFAULT_SUBTITLE
         footerText.value = cfg.footer?.text || ''
         footerLinks.value = Array.isArray(cfg.footer?.links) ? cfg.footer.links : []
+        avatarGifEnabled.value = typeof cfg.avatar_gif_enabled === 'boolean' ? cfg.avatar_gif_enabled : true
+        avatarGifMaxBytes.value =
+          typeof cfg.avatar_gif_max_bytes === 'number' && cfg.avatar_gif_max_bytes > 0
+            ? cfg.avatar_gif_max_bytes
+            : 2 * 1024 * 1024
         applyFavicon()
         applyTitle()
       } catch {
@@ -97,6 +104,8 @@ export const useSiteStore = defineStore('site', () => {
     pageTitle,
     documentTitle,
     hasFooter,
+    avatarGifEnabled,
+    avatarGifMaxBytes,
     ensure,
     refresh,
     setPageTitle,

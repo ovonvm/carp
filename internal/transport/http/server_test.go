@@ -97,6 +97,8 @@ func newTestEnvWith(t *testing.T, opts ...transfersvc.Options) *testEnv {
 	adm := adminsvc.New(db, log)
 	acc := accountsvc.New(db, ids, log)
 	grp := groupssvc.NewService(db, log)
+	acc.SetFiles(fls)
+	grp.SetFiles(fls)
 	cfg := config.Config{Addr: "127.0.0.1:0", DataDir: dir, LogLevel: "error"}
 	handler := New(cfg, log, db, registry, ids, fls, ups, shs, trs, adm, acc, grp, webFS).Handler()
 	srv := httptest.NewServer(handler)
@@ -755,20 +757,20 @@ func TestUploadDownloadFlow(t *testing.T) {
 	me := decodeJSONT[meResponse](t, body)
 	_ = me
 
-	// instant upload of identical content creates a second node, no bytes
+	// Starting another upload with the same checksum no longer instant-dedupes.
 	resp, body = c.do(http.MethodPost, "/api/v1/uploads",
 		map[string]any{"parent": 0, "name": "copy.txt", "size": 5, "sha256": shaHex([]byte("hello"))}, true)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("instant init: %d %s", resp.StatusCode, body)
 	}
 	instant := decodeJSONT[initUploadT](t, body)
-	if instant.DedupedNodeID == nil {
-		t.Fatalf("expected deduped node, got %+v", instant)
+	if instant.DedupedNodeID != nil {
+		t.Fatalf("direct storage must not instant-dedupe: %+v", instant)
 	}
 	_, body = c.do(http.MethodGet, "/api/v1/nodes", nil, false)
 	list = decodeJSONT[listNodesResponseT](t, body)
-	if list.Total != 2 {
-		t.Fatalf("total after dedup = %d", list.Total)
+	if list.Total != 1 {
+		t.Fatalf("total after duplicate init = %d, want 1", list.Total)
 	}
 
 	// completing a finished upload is idempotent and returns the same node

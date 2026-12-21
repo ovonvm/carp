@@ -39,7 +39,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		Email:     req.Email,
 		Phone:     req.Phone,
 		Password:  req.Password,
-		IP:        clientIP(r),
+		IP:        s.clientIP(r),
 		UserAgent: truncateText(r.UserAgent(), 512),
 		RequestID: requestID(r),
 	})
@@ -72,7 +72,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := idsvc.LoginRequest{
-		IP:        clientIP(r),
+		IP:        s.clientIP(r),
 		UserAgent: truncateText(r.UserAgent(), 512),
 		RequestID: requestID(r),
 	}

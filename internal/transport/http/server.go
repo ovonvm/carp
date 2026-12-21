@@ -156,6 +156,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", s.handleFallback)
 
 	var h http.Handler = mux
+	h = withSecurityHeaders(h)
 	h = s.withCSRF(h)
 	h = s.withAuthn(h)
 	h = withLogging(s.log, h)

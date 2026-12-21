@@ -203,6 +203,10 @@ type CompletedUploadInput struct {
 	SHA256          string
 	Size            int64
 	BlobID          int64
+	// DiskPath, when set, stores the file directly at this visible path and
+	// records a file_objects row. New uploads use this mode (BlobID stays 0).
+	DiskPath string
+	MtimeNS  int64
 	// IncrementRef is true when the blob row already existed (dedup); when
 	// InsertBlob created it the row already counts this reference.
 	IncrementRef bool
@@ -219,6 +223,10 @@ func (d *DB) CommitCompletedUpload(ctx context.Context, sc access.Scope, in Comp
 	var nodeID int64
 	err := d.WithTx(ctx, func(tx *sql.Tx) error {
 		now := in.CreatedAt.Unix()
+		var blobArg any = in.BlobID
+		if in.DiskPath != "" {
+			blobArg = nil
+		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO nodes (owner_id, parent_id, kind, name, name_folded, path,
 				group_id, blob_id, size, storage_policy_id, mime, state, created_at, updated_at)
@@ -228,7 +236,7 @@ func (d *DB) CommitCompletedUpload(ctx context.Context, sc access.Scope, in Comp
 					(SELECT id FROM storage_policies WHERE is_default = 1)),
 				?, 'active', ?, ?)`,
 			sc.UserID, in.ParentID, in.Name, files.FoldName(in.Name), in.Path,
-			in.ParentID, in.BlobID, in.Size, in.StoragePolicyID, in.ParentID, in.Mime, now, now)
+			in.ParentID, blobArg, in.Size, in.StoragePolicyID, in.ParentID, in.Mime, now, now)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return apperr.ErrNameConflict
@@ -267,7 +275,17 @@ func (d *DB) CommitCompletedUpload(ctx context.Context, sc access.Scope, in Comp
 				return apperr.ErrQuotaExceeded.WithReason(apperr.ReasonQuotaExceeded)
 			}
 		}
-		if in.IncrementRef {
+		if in.DiskPath != "" {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO file_objects (node_id, disk_path, sha256, size, mtime_ns, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?)`,
+				nodeID, in.DiskPath, in.SHA256, in.Size, in.MtimeNS, now); err != nil {
+				if isUniqueViolation(err) {
+					return apperr.ErrNameConflict
+				}
+				return fmt.Errorf("sqlstore: insert file object: %w", err)
+			}
+		} else if in.IncrementRef {
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE blobs SET refcount = refcount + 1 WHERE id = ?`, in.BlobID); err != nil {
 				return fmt.Errorf("sqlstore: increment blob ref: %w", err)

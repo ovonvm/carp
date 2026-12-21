@@ -315,7 +315,14 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if all[SettingDeletionEnabled] != "0" {
 		t.Fatalf("deletion_enabled = %q, want 0", all[SettingDeletionEnabled])
 	}
-	if len(all) != 3 {
+	// Migration 0020 seeds the GIF avatar switch and its independent size cap.
+	if all[SettingAvatarGifEnabled] != "1" {
+		t.Fatalf("avatar_gif_enabled = %q, want 1", all[SettingAvatarGifEnabled])
+	}
+	if all[SettingAvatarGifMaxBytes] != "2097152" {
+		t.Fatalf("avatar_gif_max_bytes = %q, want 2097152", all[SettingAvatarGifMaxBytes])
+	}
+	if len(all) != 5 {
 		t.Fatalf("unexpected settings: %v", all)
 	}
 }

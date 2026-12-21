@@ -105,6 +105,8 @@ type adminSettingsJSON struct {
 	DefaultQuotaBytes   int64  `json:"default_quota_bytes"`
 	AuditRetentionDays  int    `json:"audit_retention_days"`
 	TrashRetentionDays  int    `json:"trash_retention_days"`
+	AvatarGifEnabled    bool   `json:"avatar_gif_enabled"`
+	AvatarGifMaxBytes   int64  `json:"avatar_gif_max_bytes"`
 }
 
 type adminSettingsPatch struct {
@@ -112,6 +114,8 @@ type adminSettingsPatch struct {
 	RegistrationEnabled *bool   `json:"registration_enabled"`
 	DeletionEnabled     *bool   `json:"deletion_enabled"`
 	DefaultQuotaBytes   *int64  `json:"default_quota_bytes"`
+	AvatarGifEnabled    *bool   `json:"avatar_gif_enabled"`
+	AvatarGifMaxBytes   *int64  `json:"avatar_gif_max_bytes"`
 }
 
 func toAdminUserJSON(u identity.User) adminUserJSON {
@@ -257,6 +261,8 @@ func toAdminSettingsJSON(v adminsvc.Settings) adminSettingsJSON {
 		DefaultQuotaBytes:   v.DefaultQuotaBytes,
 		AuditRetentionDays:  v.AuditRetentionDays,
 		TrashRetentionDays:  v.TrashRetentionDays,
+		AvatarGifEnabled:    v.AvatarGifEnabled,
+		AvatarGifMaxBytes:   v.AvatarGifMaxBytes,
 	}
 }
 
@@ -476,6 +482,8 @@ func (s *Server) handleAdminPutSettings(w http.ResponseWriter, r *http.Request) 
 		RegistrationEnabled: req.RegistrationEnabled,
 		DeletionEnabled:     req.DeletionEnabled,
 		DefaultQuotaBytes:   req.DefaultQuotaBytes,
+		AvatarGifEnabled:    req.AvatarGifEnabled,
+		AvatarGifMaxBytes:   req.AvatarGifMaxBytes,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

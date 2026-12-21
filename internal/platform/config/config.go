@@ -61,6 +61,10 @@ type Config struct {
 	// AllowPrivateDownloads permits offline downloads from private/loopback
 	// addresses (unsafe; only for trusted LAN sources and acceptance tests).
 	AllowPrivateDownloads bool
+	// TrustedProxies lists peer IPs or CIDRs whose X-Real-IP header is
+	// trusted. Loopback peers are trusted by default for the bundled nginx
+	// deployment; additional reverse proxies must be listed explicitly.
+	TrustedProxies []string
 	// QBURL is the qBittorrent WebUI base URL (for example
 	// "http://127.0.0.1:8080"). An empty value disables qBittorrent offline
 	// downloads.
@@ -160,10 +164,17 @@ func Load(args []string) (Config, error) {
 		QBURL:                 envOr("CARP_QB_URL", ""),
 		QBUsername:            os.Getenv("CARP_QB_USERNAME"),
 		QBPassword:            os.Getenv("CARP_QB_PASSWORD"),
+		TrustedProxies:        []string{"127.0.0.1", "::1"},
 	}
 	var origins stringList
+	var trustedProxies stringList
 	if v := os.Getenv("CARP_ALLOW_ORIGINS"); v != "" {
 		if err := origins.Set(v); err != nil {
+			return Config{}, err
+		}
+	}
+	if v := os.Getenv("CARP_TRUSTED_PROXIES"); v != "" {
+		if err := trustedProxies.Set(v); err != nil {
 			return Config{}, err
 		}
 	}
@@ -174,6 +185,7 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory")
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "debug|info|warn|error")
 	fs.Var(&origins, "allow-origin", "extra allowed browser origin (repeatable / comma separated)")
+	fs.Var(&trustedProxies, "trusted-proxy", "reverse-proxy IP/CIDR allowed to set X-Real-IP (repeatable / comma separated)")
 	fs.StringVar(&c.Profile, "profile", c.Profile, "low|high memory profile")
 	fs.StringVar(&c.PProf, "pprof", c.PProf, "loopback address for pprof (empty disables)")
 	fs.StringVar(&c.CookieSecure, "cookie-secure", c.CookieSecure, "auto|always|never")
@@ -187,6 +199,7 @@ func Load(args []string) (Config, error) {
 		return Config{}, err
 	}
 	c.AllowOrigins = append(c.AllowOrigins, origins...)
+	c.TrustedProxies = append(c.TrustedProxies, trustedProxies...)
 	c.Profile = strings.ToLower(strings.TrimSpace(c.Profile))
 	c.CookieSecure = strings.ToLower(strings.TrimSpace(c.CookieSecure))
 	c.WorkerMode = strings.ToLower(strings.TrimSpace(c.WorkerMode))
@@ -226,6 +239,14 @@ func (c Config) validate() error {
 	case WorkerInternal, WorkerExternal:
 	default:
 		return fmt.Errorf("config: -worker must be internal or external, got %q", c.WorkerMode)
+	}
+	for _, raw := range c.TrustedProxies {
+		if net.ParseIP(raw) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(raw); err != nil {
+			return fmt.Errorf("config: -trusted-proxy must be an IP or CIDR, got %q", raw)
+		}
 	}
 	return validateLoopback(c.PProf)
 }

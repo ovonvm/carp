@@ -65,16 +65,23 @@ func (d *DB) TrashNode(ctx context.Context, sc access.Scope, id int64, now time.
 	if n.State != files.StateActive {
 		return files.Node{}, apperr.ErrInvalidState
 	}
-	res, err := d.ExecContext(ctx,
-		`UPDATE nodes SET state = 'trashed', trashed_from = parent_id, trashed_at = ?,
-			updated_at = ?, rev = rev + 1
-		 WHERE id = ? AND owner_id = ? AND group_id IS NULL AND state = 'active'`,
-		now.Unix(), now.Unix(), id, sc.UserID)
+	err = d.WithTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE nodes SET state = 'trashed', trashed_from = parent_id, trashed_at = ?,
+				updated_at = ?, rev = rev + 1
+			 WHERE id = ? AND owner_id = ? AND group_id IS NULL AND state = 'active'`,
+			now.Unix(), now.Unix(), id, sc.UserID)
+		if err != nil {
+			return fmt.Errorf("sqlstore: trash node: %w", err)
+		}
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			return apperr.ErrInvalidState
+		}
+		return rewriteFileObjectPathsTx(ctx, tx, sc.UserID, nil, id, n.Path,
+			files.TrashDiskRoot(sc.UserID, id)+"/", now.Unix())
+	})
 	if err != nil {
-		return files.Node{}, fmt.Errorf("sqlstore: trash node: %w", err)
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		return files.Node{}, apperr.ErrInvalidState
+		return files.Node{}, err
 	}
 	return d.NodeByID(ctx, sc, id)
 }
@@ -152,7 +159,11 @@ func (d *DB) RestoreNode(ctx context.Context, sc access.Scope, id int64, now tim
 		if rows, _ := res.RowsAffected(); rows == 0 {
 			return apperr.ErrInvalidState
 		}
-		return rewriteSubtreePaths(ctx, tx, sc.UserID, nil, n.Path, newPath, id)
+		if err := rewriteSubtreePaths(ctx, tx, sc.UserID, nil, n.Path, newPath, id); err != nil {
+			return err
+		}
+		return rewriteFileObjectPathsTx(ctx, tx, sc.UserID, nil, id, newPath,
+			files.DiskRoot(sc.UserID, nil)+"/", now.Unix())
 	}); err != nil {
 		return files.Node{}, err
 	}
@@ -251,6 +262,11 @@ func rewriteSubtreePaths(ctx context.Context, tx *sql.Tx, ownerID int64, groupID
 type OrphanObject struct {
 	StoragePolicyID int64
 	SHA256          string
+	// DiskPath names a visible file (or, with Tree, a directory tree) that the
+	// application must remove for direct-storage nodes. SHA256 stays empty for
+	// these entries.
+	DiskPath string
+	Tree     bool
 }
 
 // PurgeNode permanently deletes a personal node and its subtree, releases its
@@ -422,27 +438,39 @@ func purgeSubtreeTx(ctx context.Context, tx *sql.Tx, root files.Node, now time.T
 	}
 	like := escapeLike(root.Path) + "/%"
 	rows, err := tx.QueryContext(ctx,
-		`SELECT owner_id, blob_id, size FROM nodes
-		 WHERE `+scopeCol+` = ? AND state != 'purged' AND kind = 'file' AND blob_id IS NOT NULL
-		   AND (id = ? OR path LIKE ? ESCAPE '\')`, scopeArg, root.ID, like)
+		`SELECT n.owner_id, COALESCE(n.blob_id, 0), n.size, n.storage_policy_id, fo.disk_path
+		 FROM nodes n LEFT JOIN file_objects fo ON fo.node_id = n.id
+		 WHERE n.`+scopeCol+` = ? AND n.state != 'purged' AND n.kind = 'file'
+		   AND (n.blob_id IS NOT NULL OR fo.node_id IS NOT NULL)
+		   AND (n.id = ? OR n.path LIKE ? ESCAPE '\')`, scopeArg, root.ID, like)
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: gather purge blobs: %w", err)
 	}
 	type ref struct {
-		owner int64
-		id    int64
-		size  int64
+		owner  int64
+		id     int64
+		size   int64
+		policy sql.NullInt64
 	}
 	var refs []ref
+	var directOrphans []OrphanObject
 	used := make(map[int64]int64)
 	for rows.Next() {
 		var r ref
-		if err := rows.Scan(&r.owner, &r.id, &r.size); err != nil {
+		var diskPath sql.NullString
+		if err := rows.Scan(&r.owner, &r.id, &r.size, &r.policy, &diskPath); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("sqlstore: scan purge blob: %w", err)
 		}
-		refs = append(refs, r)
 		used[r.owner] += r.size
+		if diskPath.Valid {
+			directOrphans = append(directOrphans, OrphanObject{
+				StoragePolicyID: r.policy.Int64,
+				DiskPath:        diskPath.String,
+			})
+			continue
+		}
+		refs = append(refs, r)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -465,7 +493,7 @@ func purgeSubtreeTx(ctx context.Context, tx *sql.Tx, root files.Node, now time.T
 			return nil, fmt.Errorf("sqlstore: release purge quota: %w", err)
 		}
 	}
-	var orphans []OrphanObject
+	orphans := directOrphans
 	for _, r := range refs {
 		var remaining int
 		if err := tx.QueryRowContext(ctx,
@@ -495,6 +523,30 @@ func purgeSubtreeTx(ctx context.Context, tx *sql.Tx, root files.Node, now time.T
 			return nil, fmt.Errorf("sqlstore: delete blob row: %w", err)
 		}
 		orphans = append(orphans, OrphanObject{StoragePolicyID: policyID, SHA256: sha})
+	}
+	// Directories have no file_objects row. If the subtree contained direct
+	// files, its now-empty visible root (or quarantine root) also has to go.
+	// Purely legacy subtrees have nothing on disk here, so keep their orphan
+	// result unchanged (older tests and maintenance callers rely on that).
+	var rootPolicy int64
+	if root.StoragePolicyID != nil {
+		rootPolicy = *root.StoragePolicyID
+	}
+	if len(directOrphans) == 0 {
+		return orphans, nil
+	}
+	if root.State == files.StateTrashed {
+		orphans = append(orphans, OrphanObject{
+			StoragePolicyID: rootPolicy,
+			DiskPath:        files.TrashDiskRoot(root.OwnerID, root.ID),
+			Tree:            true,
+		})
+	} else if root.Kind == files.KindDir {
+		orphans = append(orphans, OrphanObject{
+			StoragePolicyID: rootPolicy,
+			DiskPath:        files.DiskPath(root.OwnerID, root.GroupID, root.Path),
+			Tree:            true,
+		})
 	}
 	return orphans, nil
 }

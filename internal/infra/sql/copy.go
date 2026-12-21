@@ -147,6 +147,32 @@ func (d *DB) CopyNode(ctx context.Context, sc access.Scope, id int64, parentRef 
 			if r.ID == src.ID {
 				rootNewID = nid
 			}
+			if r.Kind == files.KindDir {
+				// Only directories that were already direct-managed become
+				// direct-managed copies. Legacy directories may contain legacy
+				// blobs and must stay out of the filesystem reconciler.
+				if _, err := tx.ExecContext(ctx,
+					`INSERT OR IGNORE INTO direct_dirs (node_id)
+					 SELECT ? WHERE EXISTS (SELECT 1 FROM direct_dirs WHERE node_id = ?)`,
+					nid, r.ID); err != nil {
+					return fmt.Errorf("sqlstore: copy direct directory: %w", err)
+				}
+			}
+			if r.Kind == files.KindFile {
+				// Direct-storage files get a new physical path and a fresh
+				// copy of the bytes (done by the service after this commit).
+				// Legacy blob files keep sharing their content-addressed blob.
+				dstDisk := files.DiskPath(sc.UserID, src.GroupID, rootPath+rel)
+				if _, err := tx.ExecContext(ctx, `INSERT INTO file_objects
+					(node_id, disk_path, sha256, size, mtime_ns, updated_at)
+					SELECT ?, ?, sha256, size, mtime_ns, ? FROM file_objects WHERE node_id = ?`,
+					nid, dstDisk, now.Unix(), r.ID); err != nil {
+					if isUniqueViolation(err) {
+						return apperr.ErrNameConflict
+					}
+					return fmt.Errorf("sqlstore: copy file object: %w", err)
+				}
+			}
 		}
 		return nil
 	})

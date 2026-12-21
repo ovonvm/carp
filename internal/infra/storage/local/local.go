@@ -1,16 +1,11 @@
-// Package local implements the on-disk, content addressed object store used by
-// the local storage policy. Objects are addressed by their sha256 and written
-// atomically: bytes go to a temp file first, the hash is computed while
-// streaming, and only a fully synced file is renamed into place. A crash can
-// therefore leave a temp file behind, never a half written object.
+// Package local manages one local storage policy root. New content is stored
+// directly under the visible tree (files/ and system/) using its real file
+// name. Bytes are streamed to .carp/tmp first and renamed into place, so a
+// crash never leaves a half-written visible file.
 //
-// Layout under the configured storage root:
-//
-//	objects/<aa>/<bb>/<sha256>   immutable object files
-//	tmp/                         in-progress uploads (safe to clear on boot)
-//
-// The two level fan-out keeps directory listings small on ext4/NTFS even with
-// many objects.
+// The legacy content-addressed methods (Put/Open/Remove/Path/PublishPath) are
+// kept for the old blobs table and its migrations/tests. New application code
+// must use the path-based methods below; it never addresses content by hash.
 package local
 
 import (
@@ -22,8 +17,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Store is an object store rooted at one directory.
@@ -46,7 +43,7 @@ func New(root string) (*Store, error) {
 }
 
 func (s *Store) objectsDir() string { return filepath.Join(s.root, "objects") }
-func (s *Store) tmpDir() string     { return filepath.Join(s.root, "tmp") }
+func (s *Store) tmpDir() string     { return filepath.Join(s.root, ".carp", "tmp") }
 
 // Root returns the configured storage root (absolute path).
 func (s *Store) Root() string { return s.root }
@@ -54,6 +51,250 @@ func (s *Store) Root() string { return s.root }
 // TempDir is the directory for in-flight files. Callers must place partial
 // data here (never under objects/) so CleanTemp can always reclaim it.
 func (s *Store) TempDir() string { return s.tmpDir() }
+
+// CleanRelative validates a slash-separated path relative to the policy root.
+// It rejects absolute paths, traversal, empty paths and NUL/backslash bytes.
+func CleanRelative(rel string) (string, error) {
+	if rel == "" || strings.ContainsRune(rel, 0) || strings.Contains(rel, `\`) {
+		return "", fmt.Errorf("local: invalid relative path %q", rel)
+	}
+	if path.IsAbs(rel) {
+		return "", fmt.Errorf("local: absolute path %q", rel)
+	}
+	clean := path.Clean(rel)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("local: path escapes the policy root: %q", rel)
+	}
+	return clean, nil
+}
+
+// Abs validates rel and returns its absolute path inside the root. Existing
+// path components are checked with Lstat so a symlink cannot redirect a read
+// or write outside the policy root.
+func (s *Store) Abs(rel string) (string, error) {
+	clean, err := CleanRelative(rel)
+	if err != nil {
+		return "", err
+	}
+	abs := filepath.Join(s.root, filepath.FromSlash(clean))
+	check, err := filepath.Rel(s.root, abs)
+	if err != nil || check == ".." || strings.HasPrefix(check, ".."+string(filepath.Separator)) || filepath.IsAbs(check) {
+		return "", fmt.Errorf("local: path escapes the policy root: %q", rel)
+	}
+	cur := s.root
+	parts := strings.Split(clean, "/")
+	for i, part := range parts {
+		cur = filepath.Join(cur, filepath.FromSlash(part))
+		info, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", fmt.Errorf("local: inspect %s: %w", cur, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("local: refusing to follow symlink %q", rel)
+		}
+		if i < len(parts)-1 && !info.IsDir() {
+			return "", fmt.Errorf("local: %q is not a directory", part)
+		}
+	}
+	return abs, nil
+}
+
+// OpenPath opens a visible file for reading.
+func (s *Store) OpenPath(rel string) (*os.File, error) {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, fmt.Errorf("local: open %s: %w", rel, err)
+	}
+	return f, nil
+}
+
+// StatPath stats a visible path without following a final symlink.
+func (s *Store) StatPath(rel string) (os.FileInfo, error) {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.Lstat(p)
+}
+
+// ReadDir lists a directory below the root.
+func (s *Store) ReadDir(rel string) ([]os.DirEntry, error) {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadDir(p)
+}
+
+// EnsureDir creates a directory (and parents) below the root.
+func (s *Store) EnsureDir(rel string) error {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		return fmt.Errorf("local: create directory %s: %w", rel, err)
+	}
+	return nil
+}
+
+// WriteFromTemp atomically installs tmpPath at the visible path rel. An
+// existing file is replaced; a fresh upload still asks the database first, so
+// normal writes never overwrite an active sibling.
+func (s *Store) WriteFromTemp(tmpPath, rel string) error {
+	dst, err := s.Abs(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return fmt.Errorf("local: create parent of %s: %w", rel, err)
+	}
+	if info, err := os.Lstat(dst); err == nil {
+		if info.IsDir() {
+			return fmt.Errorf("local: %s is a directory", rel)
+		}
+		// os.Rename cannot replace a file on Windows. Move the old file aside
+		// first and restore it if installing the new file fails.
+		backup := dst + ".carp-replace"
+		_ = os.Remove(backup)
+		if err := os.Rename(dst, backup); err != nil {
+			return fmt.Errorf("local: stage replacement %s: %w", rel, err)
+		}
+		if err := os.Rename(tmpPath, dst); err != nil {
+			_ = os.Rename(backup, dst)
+			return fmt.Errorf("local: replace %s: %w", rel, err)
+		}
+		_ = os.Remove(backup)
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("local: stat %s: %w", rel, err)
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return fmt.Errorf("local: install %s: %w", rel, err)
+	}
+	return nil
+}
+
+// MovePath renames a file or directory below the root. The destination must
+// not exist.
+func (s *Store) MovePath(oldRel, newRel string) error {
+	oldAbs, err := s.Abs(oldRel)
+	if err != nil {
+		return err
+	}
+	newAbs, err := s.Abs(newRel)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(newAbs); err == nil {
+		return fmt.Errorf("local: destination exists: %s", newRel)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("local: stat destination %s: %w", newRel, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(newAbs), 0o755); err != nil {
+		return fmt.Errorf("local: create destination parent: %w", err)
+	}
+	if err := os.Rename(oldAbs, newAbs); err != nil {
+		return fmt.Errorf("local: move %s -> %s: %w", oldRel, newRel, err)
+	}
+	return nil
+}
+
+// RemovePath deletes one file or an empty directory. Missing paths are fine.
+func (s *Store) RemovePath(rel string) error {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("local: remove %s: %w", rel, err)
+	}
+	return nil
+}
+
+// RemoveTree deletes a file or directory recursively. Missing paths are fine.
+func (s *Store) RemoveTree(rel string) error {
+	p, err := s.Abs(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(p); err != nil {
+		return fmt.Errorf("local: remove tree %s: %w", rel, err)
+	}
+	return nil
+}
+
+// Exists reports whether rel currently exists (without following symlinks).
+func (s *Store) Exists(rel string) (bool, error) {
+	_, err := s.StatPath(rel)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
+}
+
+// CopyFile duplicates one visible file into a new visible path. The source is
+// streamed through .carp/tmp and the copy keeps the source's modification time,
+// so the synchronizer can tell an unchanged copy from a later external edit.
+// The destination must not already exist.
+func (s *Store) CopyFile(srcRel, dstRel string, mtime time.Time) error {
+	exists, err := s.Exists(dstRel)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return fmt.Errorf("local: destination exists: %s", dstRel)
+	}
+	srcAbs, err := s.Abs(srcRel)
+	if err != nil {
+		return err
+	}
+	in, err := os.Open(srcAbs)
+	if err != nil {
+		return fmt.Errorf("local: open copy source %s: %w", srcRel, err)
+	}
+	defer in.Close()
+	if mtime.IsZero() {
+		if info, statErr := in.Stat(); statErr == nil {
+			mtime = info.ModTime()
+		}
+	}
+	tmp, err := os.CreateTemp(s.tmpDir(), "copy-")
+	if err != nil {
+		return fmt.Errorf("local: create copy temp: %w", err)
+	}
+	tmpName := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+	}
+	if _, err := io.Copy(tmp, in); err != nil {
+		cleanup()
+		return fmt.Errorf("local: copy %s: %w", srcRel, err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("local: finish copy %s: %w", srcRel, err)
+	}
+	if !mtime.IsZero() {
+		_ = os.Chtimes(tmpName, mtime, mtime)
+	}
+	if err := s.WriteFromTemp(tmpName, dstRel); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
+}
 
 // PublishPath moves a completed temp file to its content-addressed home. The
 // caller must already know the sha256. When the object exists the temp file is

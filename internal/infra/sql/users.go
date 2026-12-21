@@ -16,7 +16,7 @@ const userColumns = `u.id, u.username, u.username_folded, u.display_name, u.pass
 	u.failed_login_count, u.created_at, u.updated_at, u.last_login_at,
 	u.locked_until, u.password_changed_at, u.email, u.email_folded, u.phone,
 	u.phone_folded, u.is_root, u.can_create_groups, u.deleted_at, u.purge_after,
-	COALESCE(u.avatar_blob_id, 0), u.avatar_mime`
+	COALESCE(u.avatar_blob_id, 0), u.avatar_mime, COALESCE(u.avatar_rev, 0)`
 
 // UserByUsername looks up a user by the folded username. Missing users map to
 // apperr.ErrInvalidCredentials at the service layer (never ErrNotFound) so the
@@ -113,7 +113,7 @@ func scanUser(row interface{ Scan(...any) error }) (identity.User, error) {
 		&u.RoleID, &u.RoleCode, &u.Status, &u.UsedBytes, &u.QuotaBytes, &u.ReservedBytes,
 		&u.FailedLoginCount, &created, &updated, &lastSeen, &lockedUntil, &pwChanged,
 		&email, &emailFolded, &phone, &phoneFolded, &isRoot, &canCreate, &deletedAt, &purgeAfter,
-		&u.AvatarBlobID, &u.AvatarMime)
+		&u.AvatarBlobID, &u.AvatarMime, &u.AvatarRev)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return identity.User{}, apperr.ErrNotFound

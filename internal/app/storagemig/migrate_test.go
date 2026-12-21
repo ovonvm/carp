@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -238,5 +239,23 @@ func TestResolvePolicy(t *testing.T) {
 	}
 	if _, err := storagemig.ResolvePolicy(e.ctx, e.db, "missing"); err == nil {
 		t.Errorf("expected error for unknown policy")
+	}
+}
+
+func TestMigrateRefusesDirectStoredData(t *testing.T) {
+	e := newEnv(t)
+	e.disableSource(t)
+	fileID := e.addFile(t, "direct.txt", []byte("direct"))
+	if _, err := e.db.ExecContext(e.ctx,
+		`INSERT INTO file_objects (node_id, disk_path, sha256, size, mtime_ns, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		fileID, "files/users/1/direct.txt", strings.Repeat("d", 64), 6, time.Now().UnixNano(), time.Now().Unix()); err != nil {
+		t.Fatalf("insert file object: %v", err)
+	}
+	if _, err := storagemig.Migrate(e.ctx, e.db, e.reg, testLogger(), storagemig.Options{From: e.fromID, To: e.toID}); !errors.Is(err, storagemig.ErrDirectStoragePresent) {
+		t.Fatalf("migrate error = %v, want ErrDirectStoragePresent", err)
+	}
+	if n := e.blobCount(t, e.fromID); n != 1 {
+		t.Fatalf("source blobs changed: %d", n)
 	}
 }

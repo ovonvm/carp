@@ -256,7 +256,7 @@ func (s *Server) setShareTicket(w http.ResponseWriter, r *http.Request, token, t
 		MaxAge:   secs,
 		Expires:  exp,
 		HttpOnly: true,
-		Secure:   r.TLS != nil,
+		Secure:   s.cookieSecure(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -309,7 +309,7 @@ func (s *Server) handlePublicShareVerify(w http.ResponseWriter, r *http.Request)
 		s.writeError(w, r, err)
 		return
 	}
-	res, err := s.shares.Verify(r.Context(), token, req.Password, clientIP(r))
+	res, err := s.shares.Verify(r.Context(), token, req.Password, s.clientIP(r))
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -384,15 +384,9 @@ func (s *Server) handlePublicShareContent(w http.ResponseWriter, r *http.Request
 		s.writeError(w, r, err)
 		return
 	}
-	store, err := s.files.Store(r.Context(), node)
+	f, err := s.files.OpenFile(r.Context(), node, sha)
 	if err != nil {
 		s.writeError(w, r, err)
-		return
-	}
-	f, err := store.OpenFile(sha)
-	if err != nil {
-		s.log.Warn("share download: object missing", "node_id", node.ID, "sha256", sha, "error", err)
-		s.writeError(w, r, apperr.ErrNotFound.WithReason(apperr.ReasonMissingAsset))
 		return
 	}
 	defer f.Close()
@@ -446,7 +440,12 @@ func shareToken(r *http.Request) (string, error) {
 // file cannot execute script on the application origin.
 func previewInlineType(contentType string) bool {
 	ct := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
-	if strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "audio/") {
+	switch ct {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+		"image/bmp", "image/x-icon", "image/vnd.microsoft.icon":
+		return true
+	}
+	if strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "audio/") {
 		return true
 	}
 	return ct == "application/pdf" || ct == "text/plain"

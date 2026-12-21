@@ -1187,6 +1187,10 @@ export interface AdminSettings {
   default_quota_bytes: number
   audit_retention_days: number
   trash_retention_days: number
+  /** Independent switch for animated GIF avatars. */
+  avatar_gif_enabled: boolean
+  /** Per-image ceiling in bytes for GIF avatars (PNG/JPG/WebP stay at 2 MiB). */
+  avatar_gif_max_bytes: number
 }
 
 export interface AdminSettingsPatch {
@@ -1194,6 +1198,8 @@ export interface AdminSettingsPatch {
   registration_enabled?: boolean
   deletion_enabled?: boolean
   default_quota_bytes?: number
+  avatar_gif_enabled?: boolean
+  avatar_gif_max_bytes?: number
 }
 
 export interface AuditQuery {
@@ -1453,6 +1459,8 @@ export interface SiteFooterLink {
 export interface SiteConfig {
   site_name: string
   logo_url: string
+  avatar_gif_enabled: boolean
+  avatar_gif_max_bytes: number
   login: { title: string; subtitle: string }
   footer: { text: string; links: SiteFooterLink[] }
   login_default: { title: string; subtitle: string }

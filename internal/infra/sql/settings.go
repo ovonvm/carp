@@ -29,6 +29,11 @@ const (
 	SettingLoginSubtitle  = "login_subtitle"
 	SettingFooterText     = "site_footer_text"
 	SettingFooterLinks    = "site_footer_links"
+
+	// Direct-storage GIF avatars: an independent on/off switch and per-account
+	// size ceiling. The other avatar formats keep the fixed 2 MiB limit.
+	SettingAvatarGifEnabled  = "avatar_gif_enabled"
+	SettingAvatarGifMaxBytes = "avatar_gif_max_bytes"
 )
 
 // Defaults used when a setting is absent or invalid.
@@ -36,6 +41,10 @@ const (
 	DefaultAuditRetentionDays = 90
 	DefaultTrashRetentionDays = 7
 	DefaultSiteName           = "Carp"
+	DefaultAvatarGifEnabled   = true
+	DefaultAvatarGifMaxBytes  = 2 << 20
+	MinAvatarGifMaxBytes      = 64 << 10
+	MaxAvatarGifMaxBytes      = 50 << 20
 )
 
 // Setting reads one key from the settings table. The second result reports

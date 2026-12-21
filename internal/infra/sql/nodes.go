@@ -31,13 +31,20 @@ func (d *DB) EnsureRoot(ctx context.Context, ownerID, policyID int64) (files.Nod
 		return files.Node{}, err
 	}
 	now := time.Now().Unix()
-	_, err = d.ExecContext(ctx,
+	res, err := d.ExecContext(ctx,
 		`INSERT INTO nodes (owner_id, parent_id, kind, name, name_folded, path, size,
 			storage_policy_id, state, created_at, updated_at)
 		 VALUES (?, NULL, 'dir', '', '', '', 0, ?, 'active', ?, ?)`,
 		ownerID, policyID, now, now)
 	if err != nil {
 		return files.Node{}, fmt.Errorf("sqlstore: insert root node: %w", err)
+	}
+	rootID, err := res.LastInsertId()
+	if err != nil {
+		return files.Node{}, fmt.Errorf("sqlstore: root id: %w", err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT OR IGNORE INTO direct_dirs (node_id) VALUES (?)`, rootID); err != nil {
+		return files.Node{}, fmt.Errorf("sqlstore: mark root directory: %w", err)
 	}
 	return scanNode(d.QueryRowContext(ctx, q, ownerID))
 }
@@ -145,6 +152,9 @@ func (d *DB) insertDir(ctx context.Context, sc access.Scope, parentID int64, nam
 	id, err := res.LastInsertId()
 	if err != nil {
 		return files.Node{}, fmt.Errorf("sqlstore: dir id: %w", err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT OR IGNORE INTO direct_dirs (node_id) VALUES (?)`, id); err != nil {
+		return files.Node{}, fmt.Errorf("sqlstore: mark directory: %w", err)
 	}
 	return d.NodeByID(ctx, sc, id)
 }

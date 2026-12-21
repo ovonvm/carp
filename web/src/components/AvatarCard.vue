@@ -2,9 +2,12 @@
 import { computed, ref } from 'vue'
 import { ApiError, deleteMyAvatar, uploadMyAvatar } from '../api/client'
 import { useAuthStore } from '../stores/auth'
+import { useSiteStore } from '../stores/site'
 import { useToast } from '../composables/useToast'
+import { formatBytes } from '../lib/format'
 
 const auth = useAuthStore()
+const site = useSiteStore()
 const toast = useToast()
 
 const busy = ref(false)
@@ -13,6 +16,10 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 const avatarURL = computed(() => auth.user?.avatar_url ?? '')
 const initial = computed(() => (auth.user?.username ?? '?').slice(0, 1).toUpperCase())
+const BASE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const allowedTypes = computed(() => (site.avatarGifEnabled ? [...BASE_TYPES, 'image/gif'] : BASE_TYPES))
+const acceptAttr = computed(() => allowedTypes.value.join(','))
+const gifLimitLabel = computed(() => formatBytes(site.avatarGifMaxBytes))
 
 function pick(): void {
   fileInput.value?.click()
@@ -23,12 +30,16 @@ async function onPicked(event: Event): Promise<void> {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    error.value = '头像仅支持 PNG/JPG/WebP'
+  if (!allowedTypes.value.includes(file.type)) {
+    error.value = site.avatarGifEnabled ? '头像仅支持 PNG/JPG/WebP/GIF' : 'GIF 头像上传当前已关闭，仅支持 PNG/JPG/WebP'
     return
   }
-  if (file.size > 2 * 1024 * 1024) {
-    error.value = '头像不能超过 2 MB'
+  const limit = file.type === 'image/gif' ? site.avatarGifMaxBytes : 2 * 1024 * 1024
+  if (file.size > limit) {
+    error.value =
+      file.type === 'image/gif'
+        ? `GIF 头像不能超过 ${gifLimitLabel.value}`
+        : '头像不能超过 2 MB'
     return
   }
   busy.value = true
@@ -80,11 +91,17 @@ async function remove(): Promise<void> {
         <button v-if="avatarURL" class="btn btn-ghost btn-sm" type="button" :disabled="busy" @click="remove">
           删除头像
         </button>
-        <input ref="fileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" @change="onPicked" />
+        <input ref="fileInput" class="sr-only" type="file" :accept="acceptAttr" @change="onPicked" />
       </div>
     </div>
 
-    <p class="avatar-hint">PNG/JPG/WebP，≤2 MB。</p>
+    <p class="avatar-hint">
+      PNG/JPG/WebP，≤2 MB。{{
+        site.avatarGifEnabled
+          ? ` GIF（动图），≤${gifLimitLabel}。`
+          : ' GIF 头像上传当前已关闭。'
+      }}
+    </p>
     <p v-if="error" class="avatar-error" role="alert">{{ error }}</p>
   </section>
 </template>

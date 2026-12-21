@@ -75,7 +75,7 @@ rm -rf "$OUT" "$GUI_DIR/payload"
 ZIP="$DIST/Carp-${VERSION}-win-${ARCH}.zip"
 rm -f "$ZIP"
 PY_BIN=""
-for cand in "${PYTHON_BIN:-}" "$(command -v python3 2>/dev/null || true)" "$(command -v python 2>/dev/null || true)" "C:/Users/hm/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe"; do
+for cand in "${PYTHON_BIN:-}" "$(command -v python3 2>/dev/null || true)" "$(command -v python 2>/dev/null || true)"; do
   if [ -n "$cand" ] && "$cand" -c 'import sys' >/dev/null 2>&1; then
     PY_BIN="$cand"
     break

@@ -70,6 +70,7 @@ func (d *DB) MoveNode(ctx context.Context, sc access.Scope, id int64, parentRef 
 		return files.Node{}, apperr.ErrNameConflict
 	}
 	newPath := files.ChildPath(target.Path, name)
+	diskPrefix := files.DiskRoot(n.OwnerID, n.GroupID) + "/"
 
 	accessSQL, accessArgs := nodeAccessSQL(sc)
 	updateArgs := []any{target.ID, name, files.FoldName(name), newPath, now.Unix(), n.ID}
@@ -90,7 +91,10 @@ func (d *DB) MoveNode(ctx context.Context, sc access.Scope, id int64, parentRef 
 		if rows, _ := res.RowsAffected(); rows == 0 {
 			return apperr.ErrStaleWrite
 		}
-		return rewriteSubtreePaths(ctx, tx, sc.UserID, n.GroupID, n.Path, newPath, n.ID)
+		if err := rewriteSubtreePaths(ctx, tx, sc.UserID, n.GroupID, n.Path, newPath, n.ID); err != nil {
+			return err
+		}
+		return rewriteFileObjectPathsTx(ctx, tx, n.OwnerID, n.GroupID, n.ID, newPath, diskPrefix, now.Unix())
 	})
 	if err != nil {
 		return files.Node{}, err

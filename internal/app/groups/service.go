@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"time"
 
+	filessvc "carp/internal/app/files"
 	"carp/internal/domain/access"
 	domaingroups "carp/internal/domain/groups"
 	"carp/internal/infra/sql"
@@ -23,15 +24,20 @@ import (
 
 // Service 是组共享空间的应用服务。
 type Service struct {
-	db  *sqlstore.DB
-	log *slog.Logger
-	now func() time.Time
+	db    *sqlstore.DB
+	log   *slog.Logger
+	now   func() time.Time
+	files *filessvc.Service
 }
 
 // NewService 构造组服务。now 可注入，便于测试；生产用 time.Now。
 func NewService(db *sqlstore.DB, log *slog.Logger) *Service {
 	return &Service{db: db, log: log, now: func() time.Time { return time.Now().UTC() }}
 }
+
+// SetFiles attaches the files service used to remove a deleted group's mirror
+// directory. It is optional for tests that construct the service alone.
+func (s *Service) SetFiles(files *filessvc.Service) { s.files = files }
 
 // CreateRequest 是 POST /groups 的输入。ManagerID 只有系统 admin 可以指定，
 // 用于“管理端替某个用户建组”；普通建组者固定成为 manager。
@@ -161,6 +167,10 @@ func (s *Service) DeleteGroup(ctx context.Context, p access.Principal, groupID i
 	if _, err := s.manageableGroup(ctx, p, groupID); err != nil {
 		return err
 	}
+	if s.files != nil {
+		s.files.LockTree()
+		defer s.files.UnlockTree()
+	}
 	busy, err := s.db.GroupHasContent(ctx, groupID)
 	if err != nil {
 		return err
@@ -168,7 +178,15 @@ func (s *Service) DeleteGroup(ctx context.Context, p access.Principal, groupID i
 	if busy {
 		return apperr.ErrGroupNotEmpty
 	}
-	return s.db.DeleteGroup(ctx, groupID)
+	if err := s.db.DeleteGroup(ctx, groupID); err != nil {
+		return err
+	}
+	if s.files != nil {
+		if err := s.files.RemoveGroupArtifactsLocked(ctx, groupID); err != nil {
+			s.log.Warn("groups: remove visible files after delete", "err", err, "group_id", groupID)
+		}
+	}
+	return nil
 }
 
 // ListMembers 返回组成员。仅可管理该组的用户可调用。

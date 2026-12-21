@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"carp/internal/domain/access"
@@ -88,7 +90,7 @@ func shaHex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func TestOfflineDownloadCompletesAndDedupes(t *testing.T) {
+func TestOfflineDownloadCompletesWithDirectFiles(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	body := []byte("offline payload")
@@ -132,7 +134,24 @@ func TestOfflineDownloadCompletesAndDedupes(t *testing.T) {
 		t.Fatalf("sha = %q, want %q", sha, shaHex(body))
 	}
 
-	// A second job with identical content dedupes onto the same blob.
+	obj, err := e.db.FileObject(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("file object: %v", err)
+	}
+	wantPath := "files/users/" + itoa64(e.userID) + "/dl.bin"
+	if obj.DiskPath != wantPath {
+		t.Fatalf("disk path = %q, want %q", obj.DiskPath, wantPath)
+	}
+	absPath, err := e.store.Abs(obj.DiskPath)
+	if err != nil {
+		t.Fatalf("abs path: %v", err)
+	}
+	if got, err := os.ReadFile(absPath); err != nil || string(got) != string(body) {
+		t.Fatalf("disk content = %q err=%v", got, err)
+	}
+
+	// A second job with identical content gets its own original file; there is
+	// no content-addressed blob or deduplication.
 	if _, err := e.svc.Create(ctx, e.principal, e.root, "dl2.bin", src.URL); err != nil {
 		t.Fatalf("create second: %v", err)
 	}
@@ -142,10 +161,19 @@ func TestOfflineDownloadCompletesAndDedupes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("blobs: %v", err)
 	}
-	if len(blobs) != 1 || blobs[0].Refcount != 2 {
-		t.Fatalf("blobs = %+v, want one blob with refcount 2", blobs)
+	if len(blobs) != 0 {
+		t.Fatalf("blobs = %+v, want no legacy blobs", blobs)
+	}
+	secondAbs, err := e.store.Abs("files/users/" + itoa64(e.userID) + "/dl2.bin")
+	if err != nil {
+		t.Fatalf("second abs path: %v", err)
+	}
+	if got, err := os.ReadFile(secondAbs); err != nil || string(got) != string(body) {
+		t.Fatalf("second disk content = %q err=%v", got, err)
 	}
 }
+
+func itoa64(v int64) string { return strconv.FormatInt(v, 10) }
 
 func TestOfflineDownloadQuotaFailure(t *testing.T) {
 	e := newEnv(t)

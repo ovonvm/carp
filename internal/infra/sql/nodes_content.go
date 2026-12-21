@@ -21,8 +21,9 @@ func (d *DB) FileContent(ctx context.Context, sc access.Scope, id int64) (files.
 	accessSQL, accessArgs := nodeAccessSQLFor(sc, "n.")
 	q := `SELECT n.id, n.owner_id, n.parent_id, n.kind, n.name, n.name_folded, n.path,
 		n.group_id, n.blob_id, n.size, n.storage_policy_id, n.state, n.mime, n.created_at, n.updated_at,
-		b.sha256
+		COALESCE(fo.sha256, b.sha256)
 		FROM nodes n LEFT JOIN blobs b ON b.id = n.blob_id
+		LEFT JOIN file_objects fo ON fo.node_id = n.id
 		WHERE n.id = ? AND ` + accessSQL + ` AND n.state = 'active' AND n.kind = 'file'
 		  AND NOT ` + trashedAncestorSQL("n.")
 	var (

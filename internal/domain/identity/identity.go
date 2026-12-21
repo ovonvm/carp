@@ -77,6 +77,9 @@ type User struct {
 	// avatar and the SPA falls back to the first letter of the display name.
 	AvatarBlobID int64
 	AvatarMime   string
+	// AvatarRev is the cache-busting token of a direct-storage avatar. It is 0
+	// for legacy blob-backed avatars and when no avatar is set.
+	AvatarRev int64
 
 	// DeletedAt and PurgeAfter mark a self-service deletion awaiting purge
 	// (M5.2c). DeletedAt is set while the account is inside its grace window

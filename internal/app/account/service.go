@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	filessvc "carp/internal/app/files"
 	"carp/internal/domain/access"
 	"carp/internal/domain/identity"
 	sqlstore "carp/internal/infra/sql"
@@ -47,11 +48,37 @@ type Service struct {
 	log       *slog.Logger
 	passwords PasswordChecker
 	now       func() time.Time
+	files     *filessvc.Service
 }
 
 // New builds the account service.
 func New(db *sqlstore.DB, passwords PasswordChecker, log *slog.Logger) *Service {
 	return &Service{db: db, log: log, passwords: passwords, now: time.Now}
+}
+
+// SetFiles attaches the files service used to remove an account's visible
+// storage after its database rows have been purged. It is optional so the
+// account package's own tests can still construct a service without storage.
+func (s *Service) SetFiles(files *filessvc.Service) { s.files = files }
+
+// purgeAccount removes the account under the shared tree lock, then removes the
+// visible personal directory, avatar and recycle-bin directory. A cleanup
+// failure is logged: the account is already gone from the database, and the
+// next sync cannot import files for a user that no longer has a root.
+func (s *Service) purgeAccount(ctx context.Context, u identity.User, now, tombstoneUntil time.Time) error {
+	if s.files != nil {
+		s.files.LockTree()
+		defer s.files.UnlockTree()
+	}
+	if err := s.db.PurgeUserAccount(ctx, u, now, tombstoneUntil); err != nil {
+		return err
+	}
+	if s.files != nil {
+		if err := s.files.RemoveUserArtifactsLocked(ctx, u.ID); err != nil {
+			s.log.Warn("account: remove visible files after purge", "err", err, "user_id", u.ID)
+		}
+	}
+	return nil
 }
 
 // RequestResult is a successful deletion request: the raw cancel token (shown
@@ -237,7 +264,7 @@ func (s *Service) PurgeUser(ctx context.Context, p access.Principal, targetID in
 		}
 	}
 	now := s.now().UTC()
-	if err := s.db.PurgeUserAccount(ctx, target, now, now.Add(TombstoneRetention)); err != nil {
+	if err := s.purgeAccount(ctx, target, now, now.Add(TombstoneRetention)); err != nil {
 		return err
 	}
 	s.audit(ctx, p.UserID, p.Username, "admin.user_purge", target.ID, "ok", "username="+target.Username)
@@ -255,7 +282,7 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, int64, error) {
 	}
 	purged := 0
 	for _, u := range due {
-		if err := s.db.PurgeUserAccount(ctx, u, now, now.Add(TombstoneRetention)); err != nil {
+		if err := s.purgeAccount(ctx, u, now, now.Add(TombstoneRetention)); err != nil {
 			s.log.Warn("account: purge failed", "err", err, "user_id", u.ID)
 			continue
 		}

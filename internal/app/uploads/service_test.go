@@ -110,7 +110,7 @@ func TestUploadLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
-	if node.Name != "hello.txt" || node.Size != 5 || node.BlobID == nil {
+	if node.Name != "hello.txt" || node.Size != 5 || node.BlobID != nil {
 		t.Fatalf("unexpected node: %+v", node)
 	}
 	used, reserved, err := e.db.UserQuota(ctx, e.userID)
@@ -120,16 +120,23 @@ func TestUploadLifecycle(t *testing.T) {
 	if used != 5 || reserved != 0 {
 		t.Fatalf("quota after complete: used=%d reserved=%d", used, reserved)
 	}
-	objPath, err := e.store.Path(sha256Hex([]byte("hello")))
+	obj, err := e.db.FileObject(ctx, node.ID)
+	if err != nil {
+		t.Fatalf("file object: %v", err)
+	}
+	if obj.Size != 5 || obj.SHA256 != sha256Hex([]byte("hello")) {
+		t.Fatalf("unexpected file object: %+v", obj)
+	}
+	objPath, err := e.store.Abs(obj.DiskPath)
 	if err != nil {
 		t.Fatalf("store path: %v", err)
 	}
-	if _, err := os.Stat(objPath); err != nil {
-		t.Fatalf("object missing: %v", err)
+	if data, err := os.ReadFile(objPath); err != nil || string(data) != "hello" {
+		t.Fatalf("stored object = %q, %v; want hello", data, err)
 	}
 }
 
-func TestInstantUploadDedupsContent(t *testing.T) {
+func TestUploadDoesNotDedupContent(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	p := e.principal()
@@ -144,30 +151,59 @@ func TestInstantUploadDedupsContent(t *testing.T) {
 	if err := e.svc.PutPart(ctx, p, res.UploadID, 0, strings.NewReader(string(content))); err != nil {
 		t.Fatalf("put: %v", err)
 	}
-	if _, err := e.svc.Complete(ctx, p, res.UploadID, nil); err != nil {
+	first, err := e.svc.Complete(ctx, p, res.UploadID, nil)
+	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 
-	instant, err := e.svc.Init(ctx, p, root, InitRequest{Name: "b.bin", Size: int64(len(content)), SHA256: sum})
+	second, err := e.svc.Init(ctx, p, root, InitRequest{Name: "b.bin", Size: int64(len(content)), SHA256: sum})
 	if err != nil {
-		t.Fatalf("instant init: %v", err)
+		t.Fatalf("second init: %v", err)
 	}
-	if instant.DedupedNodeID == nil {
-		t.Fatalf("expected instant upload, got %+v", instant)
+	if second.DedupedNodeID != nil {
+		t.Fatalf("direct storage must not deduplicate content: %+v", second)
+	}
+	if err := e.svc.PutPart(ctx, p, second.UploadID, 0, strings.NewReader(string(content))); err != nil {
+		t.Fatalf("put second: %v", err)
+	}
+	secondNode, err := e.svc.Complete(ctx, p, second.UploadID, map[int64]string{0: sum})
+	if err != nil {
+		t.Fatalf("complete second: %v", err)
 	}
 	used, reserved, err := e.db.UserQuota(ctx, e.userID)
 	if err != nil {
 		t.Fatalf("quota: %v", err)
 	}
 	if used != int64(2*len(content)) || reserved != 0 {
-		t.Fatalf("quota after dedup: used=%d reserved=%d", used, reserved)
+		t.Fatalf("quota after second upload: used=%d reserved=%d", used, reserved)
 	}
-	var refcount int
-	if err := e.db.QueryRowContext(ctx, `SELECT refcount FROM blobs WHERE sha256 = ?`, sum).Scan(&refcount); err != nil {
-		t.Fatalf("refcount: %v", err)
+	var blobRows int
+	if err := e.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blobs WHERE sha256 = ?`, sum).Scan(&blobRows); err != nil {
+		t.Fatalf("count blobs: %v", err)
 	}
-	if refcount != 2 {
-		t.Fatalf("refcount = %d, want 2", refcount)
+	if blobRows != 0 {
+		t.Fatalf("legacy blob rows = %d, want 0", blobRows)
+	}
+	firstObj, err := e.db.FileObject(ctx, first.ID)
+	if err != nil {
+		t.Fatalf("first file object: %v", err)
+	}
+	secondObj, err := e.db.FileObject(ctx, secondNode.ID)
+	if err != nil {
+		t.Fatalf("second file object: %v", err)
+	}
+	if firstObj.DiskPath == secondObj.DiskPath {
+		t.Fatalf("both uploads share a disk path: %s", firstObj.DiskPath)
+	}
+	for _, obj := range []sqlstore.FileObject{firstObj, secondObj} {
+		abs, err := e.store.Abs(obj.DiskPath)
+		if err != nil {
+			t.Fatalf("store path %s: %v", obj.DiskPath, err)
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil || string(data) != string(content) {
+			t.Fatalf("stored %s = %q, %v", obj.DiskPath, data, err)
+		}
 	}
 }
 

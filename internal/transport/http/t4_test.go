@@ -133,17 +133,15 @@ func TestLoginLockout(t *testing.T) {
 		}
 	}
 
-	// the 5th failure locks the account for 30s
+	// the 5th failure locks the account for 30s, but the response must not
+	// reveal that the account exists (an unknown user always gets 401)
 	resp, body := c.do(http.MethodPost, "/api/v1/auth/login",
 		map[string]string{"username": "admin", "password": "wrong"}, true)
-	if resp.StatusCode != http.StatusTooManyRequests {
+	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("5th attempt: %d %s", resp.StatusCode, body)
 	}
-	if got := resp.Header.Get("Retry-After"); got == "" {
-		t.Fatal("5th attempt: missing Retry-After")
-	}
-	if got := decodeAPIError(t, body).Error.Reason; got != "locked" {
-		t.Fatalf("5th attempt reason = %q", got)
+	if got := resp.Header.Get("Retry-After"); got != "" {
+		t.Fatalf("5th attempt leaked Retry-After: %q", got)
 	}
 
 	// even the correct password is refused while locked

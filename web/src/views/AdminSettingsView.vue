@@ -15,6 +15,8 @@ const site = useSiteStore()
 const toast = useToast()
 
 const SITE_NAME_MAX = 64
+const AVATAR_GIF_MIN_KB = 64
+const AVATAR_GIF_MAX_KB = 51200
 
 /** Only the root administrator may flip the registration/deletion switches. */
 const canEditRootSettings = computed(() => auth.isRoot)
@@ -24,6 +26,8 @@ const form = reactive({
   registrationEnabled: false,
   deletionEnabled: false,
   quotaGb: '0',
+  avatarGifEnabled: true,
+  avatarGifMaxKb: '2048',
 })
 
 const touched = ref(false)
@@ -40,6 +44,8 @@ const original = computed(() => {
     registrationEnabled: settings.registration_enabled,
     deletionEnabled: settings.deletion_enabled,
     quotaGb: bytesToGbText(settings.default_quota_bytes),
+    avatarGifEnabled: settings.avatar_gif_enabled,
+    avatarGifMaxKb: String(Math.round(settings.avatar_gif_max_bytes / 1024)),
   }
 })
 
@@ -50,7 +56,9 @@ const dirty = computed(() => {
     form.siteName !== base.siteName ||
     form.registrationEnabled !== base.registrationEnabled ||
     form.deletionEnabled !== base.deletionEnabled ||
-    form.quotaGb !== base.quotaGb
+    form.quotaGb !== base.quotaGb ||
+    form.avatarGifEnabled !== base.avatarGifEnabled ||
+    form.avatarGifMaxKb !== base.avatarGifMaxKb
   )
 })
 
@@ -61,6 +69,8 @@ function fillFromStore(): void {
   form.registrationEnabled = base.registrationEnabled
   form.deletionEnabled = base.deletionEnabled
   form.quotaGb = base.quotaGb
+  form.avatarGifEnabled = base.avatarGifEnabled
+  form.avatarGifMaxKb = base.avatarGifMaxKb
   touched.value = false
   formError.value = null
   saveError.value = null
@@ -73,6 +83,15 @@ function validate(): string | null {
   if (!name) return '站点名不能为空'
   if (Array.from(name).length > SITE_NAME_MAX) return `站点名不能超过 ${SITE_NAME_MAX} 个字符`
   if (quotaBytes.value === null) return '默认配额请填写不小于 0 的数字（GB，0 表示不限）'
+  const gifKb = Number(form.avatarGifMaxKb)
+  if (
+    !/^\d+$/.test(form.avatarGifMaxKb.trim()) ||
+    !Number.isInteger(gifKb) ||
+    gifKb < AVATAR_GIF_MIN_KB ||
+    gifKb > AVATAR_GIF_MAX_KB
+  ) {
+    return `GIF 头像上限请填写 ${AVATAR_GIF_MIN_KB}–${AVATAR_GIF_MAX_KB} 的整数（KB）`
+  }
   return null
 }
 
@@ -86,6 +105,8 @@ async function save(): Promise<void> {
     const patch = {
       site_name: form.siteName.trim(),
       default_quota_bytes: quotaBytes.value ?? 0,
+      avatar_gif_enabled: form.avatarGifEnabled,
+      avatar_gif_max_bytes: Number(form.avatarGifMaxKb) * 1024,
       // Non-root admins must not send either root-only key: the server answers 403.
       ...(canEditRootSettings.value
         ? {
@@ -289,6 +310,40 @@ onMounted(() => {
           <span class="field-label">新用户默认配额（GB）</span>
           <input v-model="form.quotaGb" class="input" type="text" inputmode="decimal" placeholder="0" />
           <span class="field-hint">十进制 GB；0 表示不限。当前 {{ formatBytes(quotaBytes ?? 0) }}。</span>
+        </label>
+
+        <div class="switch-row">
+          <div class="switch-copy">
+            <span class="field-label">允许上传 GIF 头像</span>
+            <span class="field-hint">
+              独立开关，仅影响头像，不影响 PNG/JPG/WebP 或其他文件/GIF 分享。开启后 GIF 会按原图动图显示。
+            </span>
+          </div>
+          <label class="switch">
+            <input
+              v-model="form.avatarGifEnabled"
+              type="checkbox"
+              role="switch"
+              aria-label="允许上传 GIF 头像"
+            />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <label class="field narrow">
+          <span class="field-label">GIF 头像大小上限（KB）</span>
+          <input
+            v-model="form.avatarGifMaxKb"
+            class="input"
+            type="number"
+            inputmode="numeric"
+            :min="AVATAR_GIF_MIN_KB"
+            :max="AVATAR_GIF_MAX_KB"
+            step="1"
+          />
+          <span class="field-hint">
+            {{ AVATAR_GIF_MIN_KB }}–{{ AVATAR_GIF_MAX_KB }} KB（约 64 KB–50 MB），仅对 GIF 生效；PNG/JPG/WebP 固定上限 2 MB。GIF 开关关闭时仍保留该数值。
+          </span>
         </label>
       </div>
 

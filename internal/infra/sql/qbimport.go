@@ -20,6 +20,11 @@ type QBImportEntry struct {
 	BlobID       int64
 	IncrementRef bool
 	Mime         string
+	// Direct-storage metadata. When DiskPath is non-empty the file is linked
+	// through file_objects instead of the legacy blobs table.
+	DiskPath string
+	SHA256   string
+	MtimeNS  int64
 }
 
 // QBImportInput describes one atomic multi-file torrent import: either a
@@ -35,6 +40,9 @@ type QBImportInput struct {
 	TopBlobID       int64
 	TopIncrementRef bool
 	TopMime         string
+	TopDiskPath     string
+	TopSHA256       string
+	TopMtimeNS      int64
 	Entries         []QBImportEntry
 	Now             time.Time
 }
@@ -115,6 +123,25 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 			}
 			return res.LastInsertId()
 		}
+		insertObject := func(nodeID int64, diskPath, sha string, size, mtimeNS int64) error {
+			_, err := tx.ExecContext(ctx,
+				`INSERT INTO file_objects (node_id, disk_path, sha256, size, mtime_ns, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?)`,
+				nodeID, diskPath, sha, size, mtimeNS, now)
+			if err != nil {
+				if isUniqueViolation(err) {
+					return apperr.ErrNameConflict.WithCause(err)
+				}
+				return fmt.Errorf("sqlstore: qb import file object: %w", err)
+			}
+			return nil
+		}
+		insertDirMark := func(nodeID int64) error {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO direct_dirs (node_id) VALUES (?)`, nodeID); err != nil {
+				return fmt.Errorf("sqlstore: qb import direct dir: %w", err)
+			}
+			return nil
+		}
 
 		total := in.TopSize
 		if in.TopIsFile {
@@ -123,6 +150,11 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 			if err != nil {
 				return err
 			}
+			if in.TopDiskPath != "" {
+				if err := insertObject(id, in.TopDiskPath, in.TopSHA256, in.TopSize, in.TopMtimeNS); err != nil {
+					return err
+				}
+			}
 			topID = id
 		} else {
 			var ierr error
@@ -130,6 +162,9 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 				files.ChildPath(parentPath, in.TopName), nil, 0, "")
 			if ierr != nil {
 				return ierr
+			}
+			if err := insertDirMark(topID); err != nil {
+				return err
 			}
 			dirs := map[string]int64{"": topID}
 			dirPaths := map[string]string{"": files.ChildPath(parentPath, in.TopName)}
@@ -153,6 +188,9 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 					if err != nil {
 						return err
 					}
+					if err := insertDirMark(id); err != nil {
+						return err
+					}
 					dirs[rel] = id
 					dirPaths[rel] = dirPath
 				}
@@ -166,9 +204,15 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 					return apperr.ErrInternal.WithCause(fmt.Errorf("qb import: missing parent dir %q", parentRel))
 				}
 				name := e.Segs[len(e.Segs)-1]
-				if _, err := insertNode(pid, "file", name,
-					files.ChildPath(dirPaths[parentRel], name), blobRef(e.BlobID), e.Size, e.Mime); err != nil {
+				fileID, err := insertNode(pid, "file", name,
+					files.ChildPath(dirPaths[parentRel], name), blobRef(e.BlobID), e.Size, e.Mime)
+				if err != nil {
 					return err
+				}
+				if e.DiskPath != "" {
+					if err := insertObject(fileID, e.DiskPath, e.SHA256, e.Size, e.MtimeNS); err != nil {
+						return err
+					}
 				}
 				total += e.Size
 			}
@@ -189,13 +233,13 @@ func (d *DB) CommitQBImport(ctx context.Context, sc access.Scope, in QBImportInp
 			_, err := tx.ExecContext(ctx, `UPDATE blobs SET refcount = refcount + 1 WHERE id = ?`, blobID)
 			return err
 		}
-		if in.TopIsFile && in.TopIncrementRef {
+		if in.TopIsFile && in.TopIncrementRef && in.TopDiskPath == "" {
 			if err := incRef(in.TopBlobID); err != nil {
 				return fmt.Errorf("sqlstore: qb import inc ref: %w", err)
 			}
 		}
 		for _, e := range in.Entries {
-			if e.IncrementRef {
+			if e.IncrementRef && e.DiskPath == "" {
 				if err := incRef(e.BlobID); err != nil {
 					return fmt.Errorf("sqlstore: qb import inc ref: %w", err)
 				}

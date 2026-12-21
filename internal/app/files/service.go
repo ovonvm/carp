@@ -8,6 +8,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"carp/internal/domain/access"
@@ -23,7 +27,15 @@ type Service struct {
 	db       *sqlstore.DB
 	registry *storagereg.Registry
 	log      *slog.Logger
+	mu       sync.Mutex
 }
+
+// LockTree and UnlockTree let uploads, transfers and imports share the tree
+// mutation lock held by uploads, copies, moves, trash and the filesystem
+// synchronizer. Callers must not invoke another Service method that takes the
+// same lock while holding it.
+func (s *Service) LockTree()   { s.mu.Lock() }
+func (s *Service) UnlockTree() { s.mu.Unlock() }
 
 // NewService builds the file service over the storage policy registry. The
 // default policy is resolved per request, so changing is_default takes effect
@@ -151,6 +163,36 @@ func (s *Service) Content(ctx context.Context, p access.Principal, id int64) (do
 	return n, sha, mime, store, nil
 }
 
+// OpenFile opens the bytes behind a file node. Direct-storage nodes are opened
+// at their visible on-disk path; legacy blob nodes keep hash addressing. The
+// caller is responsible for authorization before reading from the handle.
+func (s *Service) OpenFile(ctx context.Context, n domainfiles.Node, sha string) (*os.File, error) {
+	store, err := s.Store(ctx, n)
+	if err != nil {
+		return nil, err
+	}
+	if obj, ferr := s.db.FileObject(ctx, n.ID); ferr == nil {
+		f, oerr := store.OpenPath(obj.DiskPath)
+		if oerr != nil {
+			if s.log != nil {
+				s.log.Warn("direct file missing", "node_id", n.ID, "disk_path", obj.DiskPath, "error", oerr)
+			}
+			return nil, apperr.ErrNotFound.WithReason(apperr.ReasonMissingAsset).WithCause(oerr)
+		}
+		return f, nil
+	} else if apperr.CodeOf(ferr) != apperr.CodeNotFound {
+		return nil, ferr
+	}
+	f, err := store.OpenFile(sha)
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("download: object missing", "node_id", n.ID, "sha256", sha, "error", err)
+		}
+		return nil, apperr.ErrNotFound.WithReason(apperr.ReasonMissingAsset).WithCause(err)
+	}
+	return f, nil
+}
+
 // Children lists a directory's active children.
 func (s *Service) Children(ctx context.Context, p access.Principal, parent domainfiles.Node, limit, offset int) ([]domainfiles.Node, int, error) {
 	sc := access.ScopeFor(p)
@@ -211,6 +253,8 @@ func (s *Service) GroupRoot(ctx context.Context, p access.Principal, groupID int
 // parent's storage policy. policyID may only be set for a directory created
 // directly under the owner's root ("my files"); it must exist and be enabled.
 func (s *Service) CreateDir(ctx context.Context, p access.Principal, parent domainfiles.Node, name string, policyID *int64) (domainfiles.Node, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sc := access.ScopeFor(p)
 	if err := sc.Validate(); err != nil {
 		return domainfiles.Node{}, err
@@ -261,6 +305,14 @@ func (s *Service) CreateDir(ctx context.Context, p access.Principal, parent doma
 		}
 		return domainfiles.Node{}, err
 	}
+	if store, serr := s.Store(ctx, n); serr != nil {
+		return domainfiles.Node{}, serr
+	} else if merr := store.EnsureDir(domainfiles.DiskPath(sc.UserID, n.GroupID, n.Path)); merr != nil {
+		if s.log != nil {
+			s.log.Error("create visible directory", "node_id", n.ID, "err", merr)
+		}
+		return domainfiles.Node{}, apperr.ErrInternal.WithCause(merr)
+	}
 	return n, nil
 }
 
@@ -280,9 +332,129 @@ func (s *Service) Node(ctx context.Context, p access.Principal, id int64) (domai
 // repository inside the same transaction. A copy across storage policies is
 // refused by the repository with 409 cross_policy_operation.
 func (s *Service) Copy(ctx context.Context, p access.Principal, id int64, parentRef *int64, newName *string) (domainfiles.Node, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	sc := access.ScopeFor(p)
 	if err := sc.Validate(); err != nil {
 		return domainfiles.Node{}, err
 	}
-	return s.db.CopyNode(ctx, sc, id, parentRef, newName, time.Now().UTC())
+	cur, err := s.db.NodeByID(ctx, sc, id)
+	if err != nil {
+		return domainfiles.Node{}, err
+	}
+	objects, err := s.db.FileObjectsUnder(ctx, cur)
+	if err != nil {
+		return domainfiles.Node{}, err
+	}
+	nn, err := s.db.CopyNode(ctx, sc, id, parentRef, newName, time.Now().UTC())
+	if err != nil {
+		return domainfiles.Node{}, err
+	}
+	if len(objects) == 0 {
+		return nn, nil
+	}
+	store, err := s.Store(ctx, nn)
+	if err != nil {
+		s.rollbackCopy(ctx, sc, nn)
+		return domainfiles.Node{}, err
+	}
+	var copied []string
+	rollback := func(cause error) (domainfiles.Node, error) {
+		for i := len(copied) - 1; i >= 0; i-- {
+			if rerr := store.RemovePath(copied[i]); rerr != nil && s.log != nil {
+				s.log.Warn("remove partial copy failed", "path", copied[i], "err", rerr)
+			}
+		}
+		s.rollbackCopy(ctx, sc, nn)
+		return domainfiles.Node{}, cause
+	}
+	for _, obj := range objects {
+		rel := strings.TrimPrefix(obj.Path, cur.Path)
+		dst := domainfiles.DiskPath(nn.OwnerID, nn.GroupID, nn.Path+rel)
+		exists, xerr := store.Exists(dst)
+		if xerr != nil {
+			return rollback(apperr.ErrInternal.WithCause(xerr))
+		}
+		if exists {
+			return rollback(apperr.ErrNameConflict)
+		}
+		// A direct file is always a byte-for-byte copy: no hard links, no
+		// shared blob references and no content-addressed store.
+		if err := store.CopyFile(obj.DiskPath, dst, time.Unix(0, obj.MtimeNS)); err != nil {
+			if s.log != nil {
+				s.log.Error("copy visible file failed", "source", obj.DiskPath, "destination", dst, "err", err)
+			}
+			return rollback(apperr.ErrInternal.WithCause(err))
+		}
+		copied = append(copied, dst)
+	}
+	return nn, nil
+}
+
+// rollbackCopy removes the database rows of a copied subtree after a physical
+// copy failed. The caller removes any destination files it had already written;
+// returning orphan objects are deliberately ignored here so an unrelated
+// untracked file at the destination can never be deleted by a failed copy.
+func (s *Service) rollbackCopy(ctx context.Context, sc access.Scope, n domainfiles.Node) {
+	var err error
+	if n.GroupID != nil {
+		_, err = s.db.PurgeGroupNode(ctx, sc, n.ID, time.Now())
+	} else {
+		_, err = s.db.PurgeNode(ctx, sc, n.ID, time.Now())
+	}
+	if err != nil && s.log != nil {
+		s.log.Error("rollback copied database subtree failed", "node_id", n.ID, "err", err)
+	}
+}
+
+// RemoveUserArtifactsLocked removes the visible personal directories and
+// avatar directory of a permanently deleted account. The caller must hold the
+// tree lock across the database delete and this cleanup. Missing paths are
+// ignored, and every policy is visited so abandoned directories on an old
+// policy are removed too.
+func (s *Service) RemoveUserArtifactsLocked(ctx context.Context, userID int64) error {
+	uid := strconv.FormatInt(userID, 10)
+	return s.removePolicyTrees(ctx,
+		domainfiles.DiskRoot(userID, nil),
+		domainfiles.AvatarPrefix+"/"+uid,
+		domainfiles.TrashPrefix+"/"+uid,
+	)
+}
+
+// RemoveGroupArtifactsLocked removes the mirror directory of a permanently
+// deleted group. The caller must hold the tree lock across the database delete
+// and this cleanup.
+func (s *Service) RemoveGroupArtifactsLocked(ctx context.Context, groupID int64) error {
+	return s.removePolicyTrees(ctx, domainfiles.DiskRoot(0, &groupID))
+}
+
+func (s *Service) removePolicyTrees(ctx context.Context, rels ...string) error {
+	policies, err := s.db.ListStoragePolicies(ctx, true)
+	if err != nil {
+		return err
+	}
+	var firstErr error
+	for _, p := range policies {
+		st, gerr := s.registry.Get(ctx, p.ID)
+		if gerr != nil {
+			if s.log != nil {
+				s.log.Warn("purge files: open storage policy", "policy", p.ID, "err", gerr)
+			}
+			if firstErr == nil {
+				firstErr = gerr
+			}
+			continue
+		}
+		for _, rel := range rels {
+			if rerr := st.RemoveTree(rel); rerr != nil {
+				if s.log != nil {
+					s.log.Warn("purge files: remove directory", "policy", p.ID, "path", rel, "err", rerr)
+				}
+				if firstErr == nil {
+					firstErr = rerr
+				}
+			}
+		}
+	}
+	return firstErr
 }

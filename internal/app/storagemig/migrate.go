@@ -43,6 +43,11 @@ var (
 	// ErrRefcountDrift refuses to move blobs whose refcount no longer matches the
 	// number of nodes pointing at them; run `carp fsck -repair` first.
 	ErrRefcountDrift = errors.New("blob refcount drift on source policy")
+	// ErrDirectStoragePresent rejects a policy that contains direct-stored files
+	// or system assets. This command only moves the legacy content-addressed
+	// blobs; refusing is safer than reporting a successful move that left those
+	// files behind.
+	ErrDirectStoragePresent = errors.New("source policy contains direct-stored data; only legacy blob storage can be migrated")
 )
 
 // Options configures one migration run.
@@ -113,6 +118,13 @@ func Migrate(ctx context.Context, db *sqlstore.DB, reg *storage.Registry, log *s
 	}
 	if err := checkBusy(ctx, db, from.ID); err != nil {
 		return report, err
+	}
+	direct, err := countDirectStorage(ctx, db, from.ID)
+	if err != nil {
+		return report, err
+	}
+	if direct > 0 {
+		return report, fmt.Errorf("%w (%d objects)", ErrDirectStoragePresent, direct)
 	}
 
 	// reg.Get opens a disabled policy read-only on purpose (that is what makes
@@ -188,6 +200,25 @@ func checkBusy(ctx context.Context, db *sqlstore.DB, policyID int64) error {
 		return fmt.Errorf("%w: %d uploads, %d transfers", ErrPolicyBusy, uploads, transfers)
 	}
 	return nil
+}
+
+// countDirectStorage counts data that the legacy blob-only migration does not
+// know how to move. Roots are marked in direct_dirs for every account (also
+// accounts that only contain legacy blobs), so only non-root directories are
+// counted here.
+func countDirectStorage(ctx context.Context, db *sqlstore.DB, policyID int64) (int64, error) {
+	var n int64
+	err := db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM file_objects f JOIN nodes n ON n.id = f.node_id
+		  WHERE n.storage_policy_id = ?) +
+		(SELECT COUNT(*) FROM system_assets WHERE storage_policy_id = ?) +
+		(SELECT COUNT(*) FROM direct_dirs d JOIN nodes n ON n.id = d.node_id
+		  WHERE n.storage_policy_id = ? AND n.parent_id IS NOT NULL)`,
+		policyID, policyID, policyID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count direct storage: %w", err)
+	}
+	return n, nil
 }
 
 func listPolicyBlobs(ctx context.Context, db *sqlstore.DB, policyID int64) ([]sqlstore.Blob, error) {

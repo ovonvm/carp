@@ -13,7 +13,8 @@ if [ -z "$GO_BIN" ]; then
 fi
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 if [ -z "$NODE_BIN" ]; then
-  NODE_BIN="C:/Users/hm/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe"
+  echo "error: node was not found; set NODE_BIN or add node to PATH" >&2
+  exit 1
 fi
 PNPM_JS="${PNPM_JS:-$(cd "$(dirname "$NODE_BIN")/../.." && pwd)/pnpm/bin/pnpm.mjs}"
 NODE_DIR="$(dirname "$NODE_BIN")"

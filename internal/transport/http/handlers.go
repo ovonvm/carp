@@ -137,7 +137,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	res, err := s.identity.Login(r.Context(), idsvc.LoginRequest{
 		Username:  req.Username,
 		Password:  req.Password,
-		IP:        clientIP(r),
+		IP:        s.clientIP(r),
 		UserAgent: r.UserAgent(),
 		RequestID: requestID(r),
 	})
@@ -152,7 +152,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	err := s.identity.Logout(r.Context(), sessionToken(r), idsvc.LoginRequest{
-		IP:        clientIP(r),
+		IP:        s.clientIP(r),
 		UserAgent: r.UserAgent(),
 		RequestID: requestID(r),
 	})
@@ -420,10 +420,33 @@ func queryInt64(r *http.Request, key string, def int64) (int64, error) {
 	return n, nil
 }
 
-func clientIP(r *http.Request) string {
+func (s *Server) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip != nil {
+		trusted := false
+		for _, raw := range s.cfg.TrustedProxies {
+			if strings.Contains(raw, "/") {
+				if _, network, nerr := net.ParseCIDR(raw); nerr == nil && network.Contains(ip) {
+					trusted = true
+					break
+				}
+			} else if proxy := net.ParseIP(raw); proxy != nil && proxy.Equal(ip) {
+				trusted = true
+				break
+			}
+		}
+		if trusted {
+			// Only a configured trusted peer may supply this header. The
+			// bundled nginx example sets it to $remote_addr. X-Forwarded-For
+			// is not used because clients can append to that list.
+			if forwarded := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); forwarded != nil {
+				return forwarded.String()
+			}
+		}
 	}
 	return host
 }
@@ -437,7 +460,7 @@ func (s *Server) audit(r *http.Request, p access.Principal, action, targetType s
 		TargetType: targetType,
 		TargetID:   targetID,
 		Result:     "success",
-		IP:         clientIP(r),
+		IP:         s.clientIP(r),
 		UserAgent:  truncateText(r.UserAgent(), 512),
 		RequestID:  requestID(r),
 		Detail:     detail,

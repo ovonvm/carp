@@ -199,7 +199,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	node, sha, nodeMime, store, err := s.files.Content(r.Context(), p, id)
+	node, sha, nodeMime, _, err := s.files.Content(r.Context(), p, id)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -208,10 +208,9 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	f, err := store.OpenFile(sha)
+	f, err := s.files.OpenFile(r.Context(), node, sha)
 	if err != nil {
-		s.log.Warn("download: object missing", "node_id", node.ID, "sha256", sha, "error", err)
-		s.writeError(w, r, apperr.ErrNotFound.WithReason(apperr.ReasonMissingAsset))
+		s.writeError(w, r, err)
 		return
 	}
 	defer f.Close()
