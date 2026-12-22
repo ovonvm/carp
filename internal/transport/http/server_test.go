@@ -82,7 +82,7 @@ func newTestEnvWith(t *testing.T, opts ...transfersvc.Options) *testEnv {
 	}
 
 	webFS := fstest.MapFS{
-		"index.html":    {Data: []byte("<!doctype html><html><body><div id=\"app\"></div></body></html>")},
+		"index.html":    {Data: []byte("<!doctype html><html><head><title>Carp</title></head><body><div id=\"app\"></div><script>var b = /*__CARP_SITE_BOOT__*/null</script><script type=\"module\" src=\"/assets/app.js\"></script></body></html>")},
 		"assets/app.js": {Data: []byte("console.log('carp')")},
 	}
 	store, err := storagelocal.New(filepath.Join(dir, "storage"))

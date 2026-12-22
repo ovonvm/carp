@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -70,7 +71,7 @@ func (o *Options) normalize() {
 		o.Port = "50011"
 	}
 	if o.DataDir == "" {
-		o.DataDir = filepath.Join(o.Prefix, "data")
+		o.DataDir = filepath.Join(o.Prefix, "date")
 	}
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout
@@ -81,10 +82,13 @@ func (o *Options) normalize() {
 }
 
 func (o Options) addr() string    { return "127.0.0.1:" + o.Port }
-func (o Options) envPath() string { return filepath.Join(o.Prefix, "carp.env") }
+func (o Options) confDir() string { return filepath.Join(o.Prefix, "conf") }
+func (o Options) envPath() string { return filepath.Join(o.confDir(), "carp.env") }
 func (o Options) unitPath() string {
-	return filepath.Join("/etc/systemd/system", "carp.service")
+	return filepath.Join(o.confDir(), "carp.service")
 }
+
+func (o Options) unitLinkPath() string { return "/etc/systemd/system/carp.service" }
 
 func (o Options) printf(format string, args ...any) {
 	fmt.Fprintf(o.Stdout, format+"\n", args...)
@@ -126,13 +130,14 @@ func Install(ctx context.Context, opts Options) (Credentials, error) {
 	steps := []string{
 		fmt.Sprintf("create system user %s", opts.User),
 		fmt.Sprintf("prepare %s and %s", opts.Prefix, opts.DataDir),
+		fmt.Sprintf("prepare %s (runtime, configuration and temporary files)", opts.confDir()),
 		fmt.Sprintf("install binary to %s", dst),
 		fmt.Sprintf("copy operator scripts to %s/scripts", opts.Prefix),
 		fmt.Sprintf("write %s", opts.envPath()),
 		fmt.Sprintf("write %s", opts.unitPath()),
-		"install symlink /usr/local/bin/carp",
 	}
 	if !opts.NoService {
+		steps = append(steps, fmt.Sprintf("link %s -> %s", opts.unitLinkPath(), opts.unitPath()))
 		steps = append(steps, "systemctl daemon-reload && enable --now carp")
 	}
 	if opts.DryRun {
@@ -150,7 +155,7 @@ func Install(ctx context.Context, opts Options) (Credentials, error) {
 	if err := ensureUser(opts.User, opts.Prefix); err != nil {
 		return Credentials{}, err
 	}
-	for _, dir := range []string{opts.Prefix, opts.DataDir, filepath.Join(opts.Prefix, "scripts")} {
+	for _, dir := range []string{opts.Prefix, opts.DataDir, opts.confDir(), filepath.Join(opts.Prefix, "scripts")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return Credentials{}, fmt.Errorf("create %s: %w", dir, err)
 		}
@@ -159,6 +164,12 @@ func Install(ctx context.Context, opts Options) (Credentials, error) {
 		return Credentials{}, err
 	}
 	if err := chownTo(opts.DataDir, opts.User); err != nil {
+		return Credentials{}, err
+	}
+	if err := os.Chmod(opts.confDir(), 0o750); err != nil {
+		return Credentials{}, err
+	}
+	if err := chownTo(opts.confDir(), opts.User); err != nil {
 		return Credentials{}, err
 	}
 
@@ -199,6 +210,9 @@ func Install(ctx context.Context, opts Options) (Credentials, error) {
 		if err := os.WriteFile(opts.envPath(), []byte(envFile(opts)), 0o600); err != nil {
 			return Credentials{}, fmt.Errorf("write env file: %w", err)
 		}
+		if err := chownTo(opts.envPath(), opts.User); err != nil {
+			return Credentials{}, err
+		}
 	}
 	opts.logf("configuration %s", opts.envPath())
 
@@ -207,11 +221,13 @@ func Install(ctx context.Context, opts Options) (Credentials, error) {
 	}
 	opts.logf("systemd unit %s", opts.unitPath())
 
-	if err := os.Symlink(dst, "/usr/local/bin/carp"); err != nil && !os.IsExist(err) {
-		return Credentials{}, fmt.Errorf("install /usr/local/bin/carp: %w", err)
-	}
-
 	if !opts.NoService {
+		if err := os.Remove(opts.unitLinkPath()); err != nil && !os.IsNotExist(err) {
+			return Credentials{}, fmt.Errorf("refresh systemd unit link: %w", err)
+		}
+		if err := os.Symlink(opts.unitPath(), opts.unitLinkPath()); err != nil {
+			return Credentials{}, fmt.Errorf("link systemd unit: %w", err)
+		}
 		if err := systemctl("daemon-reload"); err != nil {
 			return Credentials{}, err
 		}
@@ -243,14 +259,13 @@ func Uninstall(ctx context.Context, opts Options) error {
 		return fmt.Errorf("uninstall needs root; run: sudo carp uninstall")
 	}
 	if opts.DryRun {
-		opts.printf("would remove: unit %s, symlink /usr/local/bin/carp, prefix %s (with data), user %s",
-			opts.unitPath(), opts.Prefix, opts.User)
+		opts.printf("would remove: systemd link %s, prefix %s (with data and conf), user %s",
+			opts.unitLinkPath(), opts.Prefix, opts.User)
 		return nil
 	}
 	_ = systemctl("disable", "--now", "carp")
-	_ = os.Remove(opts.unitPath())
+	_ = os.Remove(opts.unitLinkPath())
 	_ = systemctl("daemon-reload")
-	_ = os.Remove("/usr/local/bin/carp")
 	if err := os.RemoveAll(opts.Prefix); err != nil {
 		return fmt.Errorf("remove %s: %w", opts.Prefix, err)
 	}
@@ -287,8 +302,11 @@ func ServiceStatus() string {
 // GenUnit renders the systemd unit for the given layout.
 func GenUnit(prefix, username, port, dataDir string) string {
 	if dataDir == "" {
-		dataDir = filepath.Join(prefix, "data")
+		dataDir = path.Join(prefix, "date")
 	}
+	// systemd unit values are always POSIX paths, even when this function is
+	// exercised by tests on Windows.
+	confDir := path.Join(prefix, "conf")
 	return fmt.Sprintf(`[Unit]
 Description=Carp cloud drive
 After=network-online.target
@@ -300,14 +318,16 @@ User=%s
 Group=%s
 WorkingDirectory=%s
 EnvironmentFile=%s
-ExecStart=%s serve
+Environment=CARP_CONF_DIR=%s
+Environment=CARP_LOG_DIR=%s/logs
+Environment=TMPDIR=%s/tmp
+ExecStart=%s serve -conf %s
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=20
 LimitNOFILE=65536
 
 NoNewPrivileges=true
-PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=%s
@@ -322,21 +342,28 @@ SyslogIdentifier=carp
 
 [Install]
 WantedBy=multi-user.target
-`, username, username, prefix, filepath.Join(prefix, "carp.env"), filepath.Join(prefix, "carp"), prefix)
+`, username, username, prefix, path.Join(confDir, "carp.env"),
+		confDir, confDir, confDir, path.Join(prefix, "carp"), confDir, prefix)
 }
 
 func envFile(opts Options) string {
 	return fmt.Sprintf(`# Carp runtime configuration (read by the systemd unit).
 CARP_ADDR=%s
 CARP_DATA_DIR=%s
+CARP_CONF_DIR=%s
+CARP_LOG_DIR=%s/logs
+TMPDIR=%s/tmp
 CARP_PROFILE=low
 CARP_COOKIE_SECURE=auto
-`, opts.addr(), opts.DataDir)
+`, opts.addr(), opts.DataDir, opts.confDir(), opts.confDir(), opts.confDir())
 }
 
 // ConfiguredPort returns the port configured in <prefix>/carp.env, or 50011.
 func ConfiguredPort(prefix string) string {
-	data, err := os.ReadFile(filepath.Join(prefix, "carp.env"))
+	data, err := os.ReadFile(filepath.Join(prefix, "conf", "carp.env"))
+	if err != nil {
+		data, err = os.ReadFile(filepath.Join(prefix, "carp.env"))
+	}
 	if err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "CARP_ADDR="); ok {
@@ -351,7 +378,7 @@ func ConfiguredPort(prefix string) string {
 
 // ConfigShow prints the current environment file.
 func ConfigShow(prefix string, w io.Writer) error {
-	path := filepath.Join(prefix, "carp.env")
+	path := filepath.Join(prefix, "conf", "carp.env")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -362,7 +389,12 @@ func ConfigShow(prefix string, w io.Writer) error {
 
 // ConfigEdit interactively updates the well-known keys of the env file.
 func ConfigEdit(prefix string, in io.Reader, out io.Writer) error {
-	path := filepath.Join(prefix, "carp.env")
+	path := filepath.Join(prefix, "conf", "carp.env")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if _, legacyErr := os.Stat(filepath.Join(prefix, "carp.env")); legacyErr == nil {
+			path = filepath.Join(prefix, "carp.env")
+		}
+	}
 	values := readEnvFile(path)
 	defaults := []struct{ key, label string }{
 		{"CARP_ADDR", "listen address"},
@@ -554,7 +586,7 @@ func printInstallSummary(opts Options, creds Credentials) {
 		fmt.Sprintf("密码文件    %s", filepath.Join(opts.DataDir, "bootstrap", "initial-admin.txt")),
 	}
 	if opts.NoService {
-		lines = append(lines, "服务方式    未安装 systemd（--no-service），手动运行 /usr/local/bin/carp serve")
+		lines = append(lines, fmt.Sprintf("服务方式    未安装 systemd（--no-service），手动运行 %s serve -conf %s", filepath.Join(opts.Prefix, "carp"), opts.confDir()))
 	} else {
 		lines = append(lines, fmt.Sprintf("服务状态    %s（健康检查 %s）", ServiceStatus(), healthState(opts.Port)))
 	}

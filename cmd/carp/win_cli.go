@@ -85,6 +85,10 @@ func runLaunchCLI(args []string) int {
 		fmt.Fprintln(os.Stderr, "carp launch:", err)
 		return 2
 	}
+	if err := cfg.PrepareProcess(); err != nil {
+		fmt.Fprintln(os.Stderr, "carp launch:", err)
+		return 1
+	}
 	if _, err := winapp.EnsureAdminForLaunch(context.Background(), cfg, os.Stdin); err != nil {
 		fmt.Fprintln(os.Stderr, "carp launch:", err)
 		return 1
@@ -105,6 +109,10 @@ func runInitAdminCLI(args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "carp init-admin:", err)
 		return 2
+	}
+	if err := cfg.PrepareProcess(); err != nil {
+		fmt.Fprintln(os.Stderr, "carp init-admin:", err)
+		return 1
 	}
 	password := ""
 	if flags.password {

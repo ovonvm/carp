@@ -166,13 +166,13 @@ func dataDir(opts Options) string {
 		return opts.DataDir
 	}
 	if installed := installer.Installed(opts.Prefix); installed {
-		return filepath.Join(opts.Prefix, "data")
+		return filepath.Join(opts.Prefix, "date")
 	}
 	exe, err := os.Executable()
 	if err == nil {
-		return filepath.Join(filepath.Dir(exe), "data")
+		return filepath.Join(filepath.Dir(exe), "date")
 	}
-	return "data"
+	return "date"
 }
 
 func healthLine(port string) string {

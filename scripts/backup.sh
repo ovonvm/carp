@@ -2,7 +2,8 @@
 # Carp 本机备份（Linux）。
 #
 # 目录默认跟随部署：脚本在 <home>/scripts/ 下时，<home>/carp 是二进制，
-# <home>/data 是数据，<home>/backup 是备份。也可用环境变量覆盖。
+# <home>/date 是数据，<home>/conf/backups 是备份，<home>/conf/tmp 是临时目录。
+# 也可用环境变量覆盖数据/备份位置。
 #
 # 快照布局（每个快照一个目录，名字是 UTC 时间）：
 #   backup/<YYYYmmdd-HHMMSS>/
@@ -19,8 +20,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 BIN="${CARP_BIN:-$HOME_DIR/carp}"
-DATA_DIR="${CARP_DATA_DIR:-$(dirname "$BIN")/data}"
-BACKUP_DIR="${CARP_BACKUP_DIR:-$(dirname "$BIN")/backup}"
+DATA_DIR="${CARP_DATA_DIR:-$(dirname "$BIN")/date}"
+BACKUP_DIR="${CARP_BACKUP_DIR:-$(dirname "$BIN")/conf/backups}"
+TMPDIR="${CARP_TMP_DIR:-$(dirname "$BIN")/conf/tmp}"
+mkdir -p "$TMPDIR"
+export TMPDIR
 DB_PATH="$DATA_DIR/db/carp.db"
 
 log() { printf '[backup %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }

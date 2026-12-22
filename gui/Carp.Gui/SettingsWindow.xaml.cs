@@ -18,6 +18,18 @@ public partial class SettingsWindow : Window
     private readonly string _originalLogLevel;
     private readonly bool _originalCookieSecure;
 
+    private static string AutoStartPath()
+    {
+        // Carp.exe 是启动器（负责把 .NET 的解包目录限制在 conf 内）。开机自启
+        // 必须注册这个启动器，而不是内部的 Carp.Gui.exe。
+        var launcher = Path.Combine(GuiConfig.ExeDir, "Carp.exe");
+        if (File.Exists(launcher))
+        {
+            return launcher;
+        }
+        return Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+    }
+
     /// <summary>端口 / profile / 日志级别 / cookie-secure 变化后需要重启核心。</summary>
     public bool RequiresCoreRestart { get; private set; }
 
@@ -37,7 +49,7 @@ public partial class SettingsWindow : Window
         var logIndex = Array.IndexOf(LogLevels, config.LogLevel);
         LogLevelBox.SelectedIndex = logIndex >= 0 ? logIndex : 1;
         CookieSecureCheck.IsChecked = config.CookieSecure;
-        var exeForAutoStart = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+        var exeForAutoStart = AutoStartPath();
         AutoStartCheck.IsChecked = AutoStart.IsEnabled(exeForAutoStart);
         DataDirBox.Text = config.DataDir;
         DataDirBox.ToolTip = config.DataDir;
@@ -76,7 +88,7 @@ public partial class SettingsWindow : Window
         _config.Normalize();
         _config.Save();
 
-        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
+        var exePath = AutoStartPath();
         if (!string.IsNullOrWhiteSpace(exePath))
         {
             AutoStart.SetEnabled(_config.AutoStart, exePath);

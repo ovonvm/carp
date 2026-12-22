@@ -103,34 +103,18 @@ public partial class MainWindow : Window
 
     private async Task BootstrapAsync()
     {
-        // 1) 数据目录必须可写：默认是 exe 旁边的 data\。
+        // 1) 数据目录必须可写：默认是 exe 旁边的 date\。
         var writable = SystemProbe.EnsureWritable(_config.DataDir);
         if (!writable.Ok)
         {
-            var switchToLocal = ChoiceDialog.Ask(
+            InfoDialog.ShowMessage(
                 this,
                 "数据目录不可写",
-                "Carp 的数据目录默认是程序目录下的 data，当前无法写入。可以改用 %LOCALAPPDATA%\\Carp\\data 后继续。",
-                $"数据目录：{_config.DataDir}\r\n{writable.Error}",
-                "改用 %LOCALAPPDATA%\\Carp",
-                "退出");
-            if (!switchToLocal)
-            {
-                _allowClose = true;
-                Close();
-                return;
-            }
-            _config.DataDir = GuiConfig.LocalDataDir;
-            _config.Save();
-            var localWritable = SystemProbe.EnsureWritable(_config.DataDir);
-            if (!localWritable.Ok)
-            {
-                InfoDialog.ShowMessage(this, "数据目录仍不可写", "无法创建或写入新的数据目录。", localWritable.Error);
-                _allowClose = true;
-                Close();
-                return;
-            }
-            _core.AddLog("[GUI] 数据目录已切换为 " + _config.DataDir);
+                "Carp 的所有文件都保存在程序目录内，当前数据目录无法写入。请把整个程序目录移动到可写位置后重新运行。",
+                $"数据目录：{_config.DataDir}\r\n{writable.Error}");
+            _allowClose = true;
+            Close();
+            return;
         }
 
         // 2) 准备核心程序并做版本匹配。
@@ -1071,7 +1055,7 @@ public partial class MainWindow : Window
         var data = _config.DataDir.TrimEnd(Path.DirectorySeparatorChar);
         if (path.StartsWith(data, StringComparison.OrdinalIgnoreCase))
         {
-            return "data" + path[data.Length..];
+            return "date" + path[data.Length..];
         }
         return path;
     }

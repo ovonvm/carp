@@ -17,7 +17,7 @@ public sealed class CoreController : IDisposable
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    /// <summary>去掉单文件发布解压目录差异后的“程序所在目录”，其下有 data\、conf\、core\。</summary>
+    /// <summary>去掉单文件发布解压目录差异后的“程序所在目录”，其下有 date\、conf\、core\。</summary>
     public static string Root => AppContext.BaseDirectory;
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(2) };
@@ -98,7 +98,7 @@ public sealed class CoreController : IDisposable
     /// <summary>
     /// 确保核心可执行文件可用：优先使用内嵌 payload（单文件发布），
     /// 开发态回退到仓库 <c>dist/core/carp.exe</c>，最终统一释放到
-    /// <c>%LOCALAPPDATA%\Carp\core\carp-core.exe</c>。
+    /// <c>&lt;程序目录&gt;\core\carp-core.exe</c>。
     /// </summary>
     public (bool Ok, string Error) EnsureCore()
     {
@@ -204,7 +204,7 @@ public sealed class CoreController : IDisposable
         }
         catch (UnauthorizedAccessException ex)
         {
-            return (false, $"准备核心程序失败：没有权限写入 {GuiConfig.LocalCoreDir}。请把 Carp 解压到可写目录（如桌面或 D 盘）后重试，或以管理员身份运行安装包。\n{ex.Message}");
+            return (false, $"准备核心程序失败：没有权限写入 {GuiConfig.CoreDir}。请把整个 Carp 目录放到可写位置后重试。\n{ex.Message}");
         }
         catch (IOException ex)
         {
@@ -222,15 +222,12 @@ public sealed class CoreController : IDisposable
         yield return Path.Combine(root, "..", "..", "..", "..", "..", "dist", "core", "carp.exe");
         yield return Path.Combine(root, "..", "..", "..", "..", "dist", "carp.exe");
         yield return Path.Combine(root, "..", "..", "..", "..", "..", "dist", "carp.exe");
-        yield return Path.Combine(GuiConfig.LocalRoot, "carp.exe");
     }
 
-    /// <summary>核心可执行文件的释放位置：用户目录优先，其次是程序目录与临时目录。</summary>
+    /// <summary>核心可执行文件的唯一释放位置：程序目录下的 core\。</summary>
     private static IEnumerable<string> CoreTargetDirs()
     {
-        yield return GuiConfig.LocalCoreDir;
         yield return Path.Combine(Root, "core");
-        yield return Path.Combine(Path.GetTempPath(), "Carp", "core");
     }
 
     private string ResolveCoreExe()
@@ -254,7 +251,7 @@ public sealed class CoreController : IDisposable
                 return Path.GetFullPath(candidate);
             }
         }
-        return Path.Combine(GuiConfig.LocalCoreDir, "carp-core.exe");
+        return Path.Combine(GuiConfig.CoreDir, "carp-core.exe");
     }
 
     /// <summary>启动常驻核心并等待 ready 事件（最长 25 秒）。</summary>
@@ -303,6 +300,11 @@ public sealed class CoreController : IDisposable
         };
         // 核心的日志目录也指到 conf\logs，data\ 里只留数据。
         psi.Environment["CARP_LOG_DIR"] = Path.Combine(GuiConfig.ConfDir, "logs");
+        psi.Environment["CARP_CONF_DIR"] = GuiConfig.ConfDir;
+        foreach (var name in new[] { "TMP", "TEMP", "TMPDIR" })
+        {
+            psi.Environment[name] = GuiConfig.TempDir;
+        }
 
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) =>
@@ -387,6 +389,7 @@ public sealed class CoreController : IDisposable
     {
         var sb = new StringBuilder();
         sb.Append("serve -gui-control -data ").Append(QuoteArg(DataDir));
+        sb.Append(" -conf ").Append(QuoteArg(GuiConfig.ConfDir));
         sb.Append(" -addr 127.0.0.1:").Append(Config.Port);
         sb.Append(" -profile ").Append(Config.Profile);
         sb.Append(" -log-level ").Append(Config.LogLevel);
@@ -772,7 +775,7 @@ public sealed class CoreController : IDisposable
     /// <summary>carp.exe backup -data ... -out ... -no-secret，返回 zip 路径。</summary>
     public async Task<(bool Ok, string Message)> BackupAsync(string outDir)
     {
-        var args = $"backup -data {QuoteArg(DataDir)} -out {QuoteArg(outDir)} -no-secret";
+        var args = $"backup -data {QuoteArg(DataDir)} -conf {QuoteArg(GuiConfig.ConfDir)} -out {QuoteArg(outDir)} -no-secret";
         var result = await CliRunner.RunAsync(CoreExe, args, Root, timeoutSeconds: 600).ConfigureAwait(false);
         var text = result.Output.Trim();
         if (!result.Ok)
@@ -789,7 +792,7 @@ public sealed class CoreController : IDisposable
     /// <summary>carp.exe reset-admin-password --root -data ... -password-stdin。</summary>
     public async Task<(bool Ok, string Message)> ResetRootPasswordAsync(string password)
     {
-        var args = $"reset-admin-password --root -data {QuoteArg(DataDir)} -password-stdin";
+        var args = $"reset-admin-password --root -data {QuoteArg(DataDir)} -conf {QuoteArg(GuiConfig.ConfDir)} -password-stdin";
         var result = await CliRunner.RunAsync(CoreExe, args, Root, stdin: password + "\n", timeoutSeconds: 120)
             .ConfigureAwait(false);
         var text = result.Output.Trim();
@@ -799,7 +802,7 @@ public sealed class CoreController : IDisposable
     /// <summary>carp.exe doctor -data ...，返回原始输出。</summary>
     public async Task<(bool Ok, string Output)> RunDoctorAsync()
     {
-        var result = await CliRunner.RunAsync(CoreExe, $"doctor -data {QuoteArg(DataDir)}", Root, timeoutSeconds: 120)
+        var result = await CliRunner.RunAsync(CoreExe, $"doctor -data {QuoteArg(DataDir)} -conf {QuoteArg(GuiConfig.ConfDir)}", Root, timeoutSeconds: 120)
             .ConfigureAwait(false);
         return (result.Ok, result.Output);
     }
@@ -818,12 +821,12 @@ public sealed class CoreController : IDisposable
         }
     }
 
-    /// <summary>读取 &lt;dataDir&gt;/carp.pid，不存在或非法时返回 0。</summary>
+    /// <summary>读取 &lt;程序目录&gt;\conf\run\carp.pid，不存在或非法时返回 0。</summary>
     public int ReadPidFile()
     {
         try
         {
-            var path = Path.Combine(DataDir, "carp.pid");
+            var path = Path.Combine(GuiConfig.RunDir, "carp.pid");
             if (!File.Exists(path))
             {
                 return 0;

@@ -188,7 +188,7 @@ func runResetAdminCLI(args []string) int {
 	}
 	opts := installerOptionsFromFlags(flags)
 	if opts.DataDir == "" {
-		opts.DataDir = filepath.Join(opts.Prefix, "data")
+		opts.DataDir = filepath.Join(opts.Prefix, "date")
 	}
 	username := flags["username"]
 	if username == "" {

@@ -43,6 +43,9 @@ type Config struct {
 	Addr string
 	// DataDir holds the database, object storage and bootstrap material.
 	DataDir string
+	// ConfDir holds runtime configuration, logs, pid files and temporary
+	// files. It is kept separate from the user's data and the program.
+	ConfDir string
 	// AllowOrigins lists extra browser origins allowed to send mutating
 	// requests. The dev Vite server (http://127.0.0.1:5173) needs one entry;
 	// in production same-origin requests are always accepted.
@@ -133,20 +136,29 @@ func (l *stringList) Set(v string) error {
 	return nil
 }
 
-// DefaultDataDir returns <executable dir>/data. The user chose this layout on
-// 2026-10-27: the data directory always sits next to the binary, e.g.
-// /var/www/pan/carp -> /var/www/pan/data, D:\app\carp.exe -> D:\app\data.
-// Keeping it relative to the binary (not the current working directory) means
-// a systemd unit or a double-clicked exe resolves the same data every time.
+// DefaultDataDir returns <executable dir>/date. Data always sits next to the
+// binary, not in the current working directory or in an operating-system
+// profile directory, so a systemd unit or a double-clicked exe resolves the
+// same files every time.
 func DefaultDataDir() string {
+	return filepath.Join(executableDir(), "date")
+}
+
+// DefaultConfDir returns <executable dir>/conf. Configuration, logs, pid
+// files and temporary files live together in this directory.
+func DefaultConfDir() string {
+	return filepath.Join(executableDir(), "conf")
+}
+
+func executableDir() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "data"
+		return "."
 	}
 	if abs, err := filepath.Abs(exe); err == nil {
 		exe = abs
 	}
-	return filepath.Join(filepath.Dir(exe), "data")
+	return filepath.Dir(exe)
 }
 
 // Load resolves configuration from environment defaults and then flags.
@@ -155,6 +167,7 @@ func Load(args []string) (Config, error) {
 	c := Config{
 		Addr:                  envOr("CARP_ADDR", "127.0.0.1:50011"),
 		DataDir:               envOr("CARP_DATA_DIR", DefaultDataDir()),
+		ConfDir:               envOr("CARP_CONF_DIR", DefaultConfDir()),
 		LogLevel:              envOr("CARP_LOG_LEVEL", "info"),
 		Profile:               envOr("CARP_PROFILE", ProfileLow),
 		PProf:                 envOr("CARP_PPROF", ""),
@@ -183,6 +196,7 @@ func Load(args []string) (Config, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.Addr, "addr", c.Addr, "HTTP listen address")
 	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory")
+	fs.StringVar(&c.ConfDir, "conf", c.ConfDir, "runtime configuration, log and temporary directory")
 	fs.StringVar(&c.LogLevel, "log-level", c.LogLevel, "debug|info|warn|error")
 	fs.Var(&origins, "allow-origin", "extra allowed browser origin (repeatable / comma separated)")
 	fs.Var(&trustedProxies, "trusted-proxy", "reverse-proxy IP/CIDR allowed to set X-Real-IP (repeatable / comma separated)")
@@ -224,6 +238,9 @@ func (c Config) validate() error {
 	}
 	if strings.TrimSpace(c.DataDir) == "" {
 		return fmt.Errorf("config: -data must not be empty")
+	}
+	if strings.TrimSpace(c.ConfDir) == "" {
+		return fmt.Errorf("config: -conf must not be empty")
 	}
 	switch c.Profile {
 	case ProfileLow, ProfileHigh:
@@ -306,7 +323,40 @@ func (c Config) LogDir() string {
 	if dir := strings.TrimSpace(os.Getenv("CARP_LOG_DIR")); dir != "" {
 		return dir
 	}
-	return filepath.Join(c.DataDir, "logs")
+	return filepath.Join(c.effectiveConfDir(), "logs")
+}
+
+// RunDir holds pid and migration lock files.
+func (c Config) RunDir() string { return filepath.Join(c.effectiveConfDir(), "run") }
+
+// TempDir is the process-local scratch directory. Callers set TMP/TEMP to it
+// where the operating system supports that (the Windows tray app does so for
+// its core child).
+func (c Config) TempDir() string { return filepath.Join(c.effectiveConfDir(), "tmp") }
+
+// PrepareProcess points the process temporary-directory variables at
+// <conf>/tmp. The core, SQLite and Go's own os.TempDir then keep scratch
+// files inside the installation directory instead of /tmp, %TEMP% or the
+// user profile. Call it once after Load, before opening the database or
+// starting workers.
+func (c Config) PrepareProcess() error {
+	dir := c.TempDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("config: create temporary directory %s: %w", dir, err)
+	}
+	for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
+		if err := os.Setenv(key, dir); err != nil {
+			return fmt.Errorf("config: set %s: %w", key, err)
+		}
+	}
+	return nil
+}
+
+func (c Config) effectiveConfDir() string {
+	if dir := strings.TrimSpace(c.ConfDir); dir != "" {
+		return dir
+	}
+	return DefaultConfDir()
 }
 
 // EnsureDirs creates the data directories with restrictive permissions for
@@ -316,6 +366,9 @@ func (c Config) EnsureDirs() error {
 		path string
 		mode os.FileMode
 	}{
+		{c.effectiveConfDir(), 0o755},
+		{c.RunDir(), 0o755},
+		{c.TempDir(), 0o700},
 		{c.DBDir(), 0o755},
 		{c.StorageDir(), 0o755},
 		{c.BootstrapDir(), 0o700},

@@ -135,4 +135,4 @@ PYEOF
 echo "> done: dist/core/carp.exe ($(du -h dist/core/carp.exe | cut -f1))"
 echo "  linux binary: dist/linux/carp-linux-amd64 ($(du -h dist/linux/carp-linux-amd64 | cut -f1))"
 echo "  linux package: dist/linux/$PKG.tar.gz ($(du -h "dist/linux/$PKG.tar.gz" | cut -f1))"
-echo "  run: data dir defaults to <exe dir>/data; open http://127.0.0.1:50011"
+echo "  run: data dir defaults to <exe dir>/date, conf to <exe dir>/conf; open http://127.0.0.1:50011"

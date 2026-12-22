@@ -30,11 +30,45 @@ func TestConfiguredPort(t *testing.T) {
 	if got := ConfiguredPort(dir); got != "50011" {
 		t.Fatalf("missing env: got %q", got)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "carp.env"), []byte("CARP_ADDR=127.0.0.1:18080\nCARP_DATA_DIR=/tmp\n"), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "conf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "conf", "carp.env"), []byte("CARP_ADDR=127.0.0.1:18080\nCARP_DATA_DIR=/tmp\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if got := ConfiguredPort(dir); got != "18080" {
 		t.Fatalf("configured env: got %q", got)
+	}
+}
+
+func TestLayoutUsesInstallDirectory(t *testing.T) {
+	opts := Defaults()
+	opts.normalize()
+	wantData := filepath.Join("/opt/carp", "date")
+	if opts.DataDir != wantData {
+		t.Fatalf("default data dir = %q, want %s", opts.DataDir, wantData)
+	}
+	wantEnv := filepath.Join("/opt/carp/conf", "carp.env")
+	if opts.envPath() != wantEnv {
+		t.Fatalf("env path = %q, want %s", opts.envPath(), wantEnv)
+	}
+	wantUnit := filepath.Join("/opt/carp/conf", "carp.service")
+	if opts.unitPath() != wantUnit {
+		t.Fatalf("unit path = %q, want %s", opts.unitPath(), wantUnit)
+	}
+	unit := GenUnit(opts.Prefix, opts.User, opts.Port, opts.DataDir)
+	for _, want := range []string{
+		"EnvironmentFile=/opt/carp/conf/carp.env",
+		"ExecStart=/opt/carp/carp serve -conf /opt/carp/conf",
+		"Environment=CARP_CONF_DIR=/opt/carp/conf",
+		"Environment=TMPDIR=/opt/carp/conf/tmp",
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("unit missing %q:\n%s", want, unit)
+		}
+	}
+	if strings.Contains(unit, "PrivateTmp=true") {
+		t.Error("PrivateTmp=true puts runtime files outside the installation directory")
 	}
 }
 

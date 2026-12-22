@@ -2,6 +2,24 @@
 
 本文件记录 Carp 的主要版本变化。详细使用说明见在线手册（GitHub Pages）与 Wiki。
 
+## v2.4.1（2026-12-22）
+
+统一安装与便携目录，确保程序的数据、运行文件、配置和临时文件都留在自己的目录内。
+
+### 变更
+
+- **首屏品牌预热**：服务端返回页面时注入完整的品牌初始状态（站名、Logo、登录标题与副标题、页脚、头像 GIF 配置和当前页面标题），前端在挂载前水合站点 store，首屏直接使用管理员设置，不再先显示默认品牌再切换。注入不完整时自动回退到原来的站点配置接口；含登录用户主题的 HTML 标记为 `private, no-cache` 并 `Vary: Cookie`。
+- **Linux 安装布局**：程序仍在 `/opt/carp/`，用户数据改到 `/opt/carp/date/`；运行配置集中到 `/opt/carp/conf/`（`carp.env`、`carp.service`、`logs/`、`run/`、`tmp/`）。systemd unit 文件写在安装目录内，`/etc/systemd/system/carp.service` 仅是指向它的注册软链接，不再创建 `/usr/local/bin/carp`。
+- **Windows 与通用布局**：数据目录由 `data/` 改为 `date/`，配置、日志、运行状态、临时文件和 .NET 解包缓存统一放在 `conf/` 下（`run/`、`logs/`、`tmp/`、`dotnet/`）。默认数据目录为可执行文件旁的 `date/`，默认配置目录为其旁的 `conf/`，可用 `-data`、`-conf` 或 `CARP_DATA_DIR`、`CARP_CONF_DIR` 指定。
+- **进程级临时目录**：启动核心前把 `TMP`、`TEMP`、`TMPDIR` 指向 `<conf>/tmp`，`CARP_LOG_DIR` 指向 `<conf>/logs`，避免 Go、SQLite 等写入系统临时目录或用户目录。
+- **Windows 面板双文件**：压缩包内是 `Carp.exe`（启动器）和 `Carp.Gui.exe`（自包含 .NET 8 WPF 面板）。启动器先把 `.NET` 单文件解包目录 `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 指向 `conf/dotnet`、临时目录指向 `conf/tmp`，再启动面板；开机自启仍指向 `Carp.exe`。程序目录不可写时直接提示换到可写目录，不再回退到 `%LOCALAPPDATA%`。
+- 更新 Linux 安装/备份/恢复/健康检查脚本与 Windows 计划任务脚本以遵循新布局。
+
+### 升级注意
+
+- 用户数据目录已由 `data/` 改名为 `date/`，不会自动搬迁。需要沿用旧数据时，请在首次启动前把旧 `data/` 中的 `db/`、`storage/`、`bootstrap/` 复制到新的 `date/` 目录。
+- 旧安装若已有 `/opt/carp/carp.env`，重新安装不会把它当作新配置；请把旧配置中的自定义项合并到 `/opt/carp/conf/carp.env`，并把数据移到 `/opt/carp/date/`。
+
 ## v2.4.0（2026-12-21）
 
 2.x 系列的存储与安全更新：新文件按原目录结构直接存放在磁盘，并支持自动同步；不迁移旧版哈希对象存储，升级前请先看「升级注意」。

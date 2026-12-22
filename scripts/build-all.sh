@@ -103,6 +103,7 @@ package_linux() {
 # Carp Linux 安装
 
 - `sudo ./install.sh`：安装为 systemd 服务（推荐）
+- 程序在 `/opt/carp/`，用户数据在 `/opt/carp/date/`，配置/日志/运行文件/临时文件在 `/opt/carp/conf/`
 - `./carp serve`：便携直跑
 INSTALLEOF
   printf '%s\ncommit: %s\nbuilt: %s\n' "$VERSION" "$COMMIT" "$BUILD_TIME" > "$PKG_DIR/VERSION"
@@ -147,7 +148,8 @@ package_windows_core() {
   cat > "$dir/README.md" <<'CORE_EOF'
 # Carp Windows core (CLI + built-in web UI)
 
-Run `carp.exe serve` and open http://127.0.0.1:50011.
+Run `carp.exe serve` and open http://127.0.0.1:50011. Data is stored in
+`date\` next to the executable and runtime/configuration files in `conf\`.
 The GUI build (`Carp-<version>-win-<arch>.zip`) embeds this core and is the
 recommended desktop entry point.
 CORE_EOF

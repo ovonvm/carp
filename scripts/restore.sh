@@ -17,8 +17,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 BIN="${CARP_BIN:-$HOME_DIR/carp}"
-DATA_DIR="${CARP_DATA_DIR:-$(dirname "$BIN")/data}"
-BACKUP_DIR="${CARP_BACKUP_DIR:-$(dirname "$BIN")/backup}"
+DATA_DIR="${CARP_DATA_DIR:-$(dirname "$BIN")/date}"
+BACKUP_DIR="${CARP_BACKUP_DIR:-$(dirname "$BIN")/conf/backups}"
+TMPDIR="${CARP_TMP_DIR:-$(dirname "$BIN")/conf/tmp}"
+mkdir -p "$TMPDIR"
+export TMPDIR
 
 MODE=""
 SNAP=""

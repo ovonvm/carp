@@ -26,8 +26,22 @@ public partial class App : Application
     {
         StartMinimized = Array.Exists(e.Args, a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 
-        // 让核心（含 backup/doctor 等子进程）把日志写进 conf\logs，而不是 data\logs。
-        Environment.SetEnvironmentVariable("CARP_LOG_DIR", System.IO.Path.Combine(GuiConfig.ConfDir, "logs"));
+        // All runtime files live below the program directory. Point TMP/TEMP and
+        // every core child at conf\ rather than the OS temp/profile directories.
+        Environment.SetEnvironmentVariable("CARP_CONF_DIR", GuiConfig.ConfDir);
+        Environment.SetEnvironmentVariable("CARP_LOG_DIR", GuiConfig.LogDir);
+        foreach (var name in new[] { "TMP", "TEMP", "TMPDIR" })
+        {
+            Environment.SetEnvironmentVariable(name, GuiConfig.TempDir);
+        }
+        try
+        {
+            System.IO.Directory.CreateDirectory(GuiConfig.TempDir);
+        }
+        catch
+        {
+            // 数据目录不可写时由启动检查给出明确错误；这里不改变目录位置。
+        }
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>

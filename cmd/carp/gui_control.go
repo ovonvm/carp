@@ -43,7 +43,7 @@ func writeGUIEvent(ev guiEvent) {
 // maintenance loop on demand. Commands are read from stdin one per line:
 // START, STOP, STATUS, SHUTDOWN. Events are JSON lines on stdout.
 func runGUIControl(ctx context.Context, cfg config.Config, handler stdhttp.Handler, log *slog.Logger, maintenance func(context.Context)) int {
-	pidPath := filepath.Join(cfg.DataDir, "carp.pid")
+	pidPath := filepath.Join(cfg.RunDir(), "carp.pid")
 	writeGUIEvent(guiEvent{
 		Event:   "ready",
 		State:   "stopped",

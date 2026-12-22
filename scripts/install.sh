@@ -2,7 +2,7 @@
 # Carp Linux installer (thin wrapper around `carp install`).
 #
 # Usage:
-#   sudo ./install.sh                    # /opt/carp, user carp, 127.0.0.1:50011
+#   sudo ./install.sh                    # /opt/carp, data /opt/carp/date, conf /opt/carp/conf
 #   sudo ./install.sh --no-service       # only copy files, no systemd unit
 #   sudo ./install.sh --prefix /srv/carp --user carp --port 50011
 #   sudo ./install.sh --uninstall        # remove everything (including data)

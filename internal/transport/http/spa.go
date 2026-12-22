@@ -216,13 +216,18 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request, rel string)
 }
 
 type siteBoot struct {
-	SiteName    string     `json:"site_name"`
-	LogoURL     string     `json:"logo_url"`
-	Title       string     `json:"title"`
-	Favicon     string     `json:"favicon"`
-	FooterText  string     `json:"footer_text"`
-	FooterLinks []siteLink `json:"footer_links"`
-	Theme       string     `json:"theme,omitempty"`
+	SiteName          string     `json:"site_name"`
+	LogoURL           string     `json:"logo_url"`
+	Title             string     `json:"title"`
+	PageTitle         string     `json:"page_title"`
+	Favicon           string     `json:"favicon"`
+	FooterText        string     `json:"footer_text"`
+	FooterLinks       []siteLink `json:"footer_links"`
+	Theme             string     `json:"theme,omitempty"`
+	LoginTitle        string     `json:"login_title"`
+	LoginSubtitle     string     `json:"login_subtitle"`
+	AvatarGifEnabled  bool       `json:"avatar_gif_enabled"`
+	AvatarGifMaxBytes int64      `json:"avatar_gif_max_bytes"`
 }
 
 // spaRouteLabel mirrors the frontend route titles so the server can put the
@@ -292,9 +297,9 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, status int) 
 		return
 	}
 
-	// Inline the site branding so the first paint already has the right tab
-	// title, favicon and (later) hydrated sidebar name. The DB read is a few
-	// settings rows and the page is served with no-cache anyway.
+	// Inline the complete site branding so the first Vue render can hydrate its
+	// store before any API request. The DB read is a few settings rows and the
+	// page is served with no-cache anyway.
 	clean := path.Clean("/" + r.URL.Path)
 	label := spaRouteLabel(clean)
 	if status == http.StatusNotFound {
@@ -303,13 +308,27 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, status int) 
 	siteName := "Carp"
 	logo := ""
 	var boot siteBoot
+	bootOK := false
 	if b, berr := s.loadBranding(r); berr == nil {
+		bootOK = true
 		if b.SiteName != "" {
 			siteName = b.SiteName
 		}
 		logo = logoURLFor(b.logoVersion())
+		boot.LoginTitle = b.LoginTitle
+		if boot.LoginTitle == "" {
+			boot.LoginTitle = defaultLoginTitle
+		}
+		boot.LoginSubtitle = b.LoginSubtitle
+		if boot.LoginSubtitle == "" {
+			boot.LoginSubtitle = defaultLoginSubtitle
+		}
 		boot.FooterText = b.FooterText
 		boot.FooterLinks = b.FooterLinks
+		if boot.FooterLinks == nil {
+			boot.FooterLinks = []siteLink{}
+		}
+		boot.AvatarGifEnabled, boot.AvatarGifMaxBytes = s.avatarGifConfig(r.Context())
 	}
 	title := siteName
 	if label != "" {
@@ -331,14 +350,22 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request, status int) 
 	boot.SiteName = siteName
 	boot.LogoURL = logo
 	boot.Title = title
+	boot.PageTitle = label
 	boot.Favicon = favicon
-	if raw, merr := json.Marshal(boot); merr == nil {
-		data = bytes.ReplaceAll(data, []byte("/*__CARP_SITE_BOOT__*/null"), raw)
+	// Only hydrate from a complete snapshot. When the settings read failed leave
+	// the placeholder untouched so the client falls back to the config API.
+	if bootOK {
+		if raw, merr := json.Marshal(boot); merr == nil {
+			data = bytes.ReplaceAll(data, []byte("/*__CARP_SITE_BOOT__*/null"), raw)
+		}
 	}
 	data = replaceFirstTag(data, "<title>", "</title>", title)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
+	// The document can contain the signed-in user's theme, so keep it out of
+	// shared caches. Revalidation is cheap; the hashed assets remain immutable.
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {

@@ -129,6 +129,10 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "carp: %v\n", err)
 		return 2
 	}
+	if err := cfg.PrepareProcess(); err != nil {
+		fmt.Fprintf(os.Stderr, "carp: %v\n", err)
+		return 1
+	}
 	var log *slog.Logger
 	if cfg.GUIControl {
 		log = logx.NewWithWriter(cfg.LogLevel, os.Stderr)
@@ -334,7 +338,7 @@ func runStorageMigrate(ctx context.Context, cfg config.Config, db *sqlstore.DB, 
 		log.Error("cannot resolve target policy", "to", opts.to, "err", err)
 		return 2
 	}
-	lockPath := filepath.Join(cfg.DataDir, "storage-migrate.lock")
+	lockPath := filepath.Join(cfg.RunDir(), "storage-migrate.lock")
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		log.Error("another storage migration looks active; remove the lock file if it is stale", "lock", lockPath, "err", err)
@@ -581,7 +585,7 @@ func runServe(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slog
 	}
 	// The pid file lets `carp service stop` on Windows (and the operator menu)
 	// find the detached process.
-	pidPath := filepath.Join(cfg.DataDir, "carp.pid")
+	pidPath := filepath.Join(cfg.RunDir(), "carp.pid")
 	if err := os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		log.Warn("cannot write pid file", "err", err, "path", pidPath)
 	} else {
@@ -943,7 +947,8 @@ usage:
 
 flags (all subcommands):
   -addr string           HTTP listen address (default 127.0.0.1:50011)
-  -data string           data directory (default <exe dir>/data)
+  -data string           data directory (default <exe dir>/date)
+  -conf string           runtime config/log/temp directory (default <exe dir>/conf)
   -log-level string      debug|info|warn|error (default info)
   -allow-origin value    extra allowed browser origin, repeatable
   -profile string        low|high memory profile (default low; high for 4GB+ hosts)

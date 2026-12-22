@@ -22,11 +22,13 @@ import (
 // ErrUnsupported is returned when a Windows-only action runs elsewhere.
 var ErrUnsupported = errors.New("this command is only supported on Windows")
 
-// Options describe the per-user installation layout (%LOCALAPPDATA%\Carp).
+// Options describe the portable Windows layout rooted at the executable's
+// directory. Everything the app writes stays below that directory: data in
+// date/, and runtime configuration in conf/.
 type Options struct {
 	Prefix  string // directory containing carp.exe
 	Addr    string // listen address, e.g. 127.0.0.1:50011
-	DataDir string // data directory (default <prefix>/data)
+	DataDir string // data directory (default <prefix>/date)
 }
 
 // OptionsFor resolves the layout from the running executable.
@@ -40,7 +42,7 @@ func OptionsFor(prefix, addr, dataDir string) (Options, error) {
 		o.Prefix = filepath.Dir(exe)
 	}
 	if o.DataDir == "" {
-		o.DataDir = filepath.Join(o.Prefix, "data")
+		o.DataDir = filepath.Join(o.Prefix, "date")
 	}
 	if o.Addr == "" {
 		o.Addr = "127.0.0.1:50011"
@@ -48,20 +50,23 @@ func OptionsFor(prefix, addr, dataDir string) (Options, error) {
 	return o, nil
 }
 
-// ExePath is the carp.exe alongside which data/ and logs/ live.
+// ExePath is the carp.exe alongside which date/ and conf/ live.
 func (o Options) ExePath() string { return filepath.Join(o.Prefix, "carp.exe") }
 
 // Data returns the data directory.
 func (o Options) Data() string { return o.DataDir }
 
-// LogDir returns <prefix>/logs.
-func (o Options) LogDir() string { return filepath.Join(o.Prefix, "logs") }
+// ConfDir returns <prefix>/conf (configuration, logs, pid and temporary files).
+func (o Options) ConfDir() string { return filepath.Join(o.Prefix, "conf") }
+
+// LogDir returns <prefix>/conf/logs.
+func (o Options) LogDir() string { return filepath.Join(o.ConfDir(), "logs") }
 
 // LogPath returns the console log file used by detached instances.
 func (o Options) LogPath() string { return filepath.Join(o.LogDir(), "carp.log") }
 
 // PIDPath returns the pid file written by `carp serve`.
-func (o Options) PIDPath() string { return filepath.Join(o.DataDir, "carp.pid") }
+func (o Options) PIDPath() string { return filepath.Join(o.ConfDir(), "run", "carp.pid") }
 
 // URL is the browser URL for the configured address.
 func (o Options) URL() string {
@@ -191,7 +196,7 @@ func (o Options) Start() error {
 	if err := o.rotateAndEnsureLog(); err != nil {
 		return err
 	}
-	return spawnDetached(o.ExePath(), o.LogPath(), "serve", "-data", o.DataDir, "-addr", o.Addr)
+	return spawnDetached(o.ExePath(), o.LogPath(), "serve", "-data", o.DataDir, "-conf", o.ConfDir(), "-addr", o.Addr)
 }
 
 // StatusRunning reports whether the pid file exists and that process is alive.
@@ -268,7 +273,7 @@ func (o Options) AutostartOn() error {
 	if !IsWindows() {
 		return ErrUnsupported
 	}
-	dir := filepath.Join(o.Prefix, "autostart")
+	dir := filepath.Join(o.ConfDir(), "autostart")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -277,7 +282,7 @@ func (o Options) AutostartOn() error {
 		"rem Carp per-user autostart: retry a few times, then give up quietly.\r\n" +
 		"setlocal\r\n" +
 		"for /L %%i in (1,1,3) do (\r\n" +
-		"  start \"\" /min \"" + o.ExePath() + "\" serve -data \"" + o.DataDir + "\" -addr " + o.Addr + "\r\n" +
+		"  start \"\" /min \"" + o.ExePath() + "\" serve -data \"" + o.DataDir + "\" -conf \"" + o.ConfDir() + "\" -addr " + o.Addr + "\r\n" +
 		"  timeout /t 60 /nobreak >nul\r\n" +
 		"  tasklist /FI \"IMAGENAME eq carp.exe\" | find /I \"carp.exe\" >nul && exit /b 0\r\n" +
 		")\r\n" +

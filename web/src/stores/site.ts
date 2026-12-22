@@ -31,6 +31,41 @@ export const useSiteStore = defineStore('site', () => {
 
   let pending: Promise<void> | null = null
 
+  /**
+   * Hydrate the first render from the server-injected boot snapshot. Returns
+   * false for an incomplete snapshot so callers keep the normal API fallback.
+   */
+  function hydrate(boot: SiteBoot | null | undefined): boolean {
+    if (
+      !boot ||
+      typeof boot.site_name !== 'string' ||
+      typeof boot.logo_url !== 'string' ||
+      typeof boot.login_title !== 'string' ||
+      typeof boot.login_subtitle !== 'string' ||
+      typeof boot.footer_text !== 'string' ||
+      !Array.isArray(boot.footer_links) ||
+      typeof boot.avatar_gif_enabled !== 'boolean' ||
+      typeof boot.avatar_gif_max_bytes !== 'number' ||
+      boot.avatar_gif_max_bytes <= 0 ||
+      typeof boot.page_title !== 'string'
+    ) {
+      return false
+    }
+    siteName.value = boot.site_name || 'Carp'
+    logoURL.value = boot.logo_url || ''
+    loginTitle.value = boot.login_title || DEFAULT_TITLE
+    loginSubtitle.value = boot.login_subtitle || DEFAULT_SUBTITLE
+    footerText.value = boot.footer_text || ''
+    footerLinks.value = boot.footer_links
+    avatarGifEnabled.value = boot.avatar_gif_enabled
+    avatarGifMaxBytes.value = boot.avatar_gif_max_bytes
+    pageTitle.value = boot.page_title
+    loaded.value = true
+    applyFavicon()
+    applyTitle()
+    return true
+  }
+
   /** Fetch the public config; safe to call from every entry point. */
   function ensure(): Promise<void> {
     if (loaded.value) return Promise.resolve()
@@ -106,6 +141,7 @@ export const useSiteStore = defineStore('site', () => {
     hasFooter,
     avatarGifEnabled,
     avatarGifMaxBytes,
+    hydrate,
     ensure,
     refresh,
     setPageTitle,

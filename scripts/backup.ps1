@@ -1,5 +1,5 @@
-﻿# Carp 本机备份（Windows 测试机用；生产在 Linux，见 backup.sh）。
-# 布局与 Linux 一致：<exe 同级>\backup\<时间戳>\{db,storage,bootstrap,manifest.json}
+# Carp 本机备份（Windows 测试机用；生产在 Linux，见 backup.sh）。
+# 布局与 Linux 一致：<exe 同级>\conf\backups\<时间戳>\{db,storage,bootstrap,manifest.json}
 # 需要 python（含 sqlite3 模块）做一致性快照；storage 用 robocopy 全量镜像（Windows 非生产，不追求硬链增量）。
 # 用法：powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
 $ErrorActionPreference = 'Stop'
@@ -8,8 +8,11 @@ $exe = Join-Path $PSScriptRoot '..\dist\carp.exe'
 if (-not (Test-Path $exe)) { $exe = (Read-Host 'carp.exe 路径').Trim('"') }
 $exe = (Resolve-Path $exe).Path
 $exeDir = Split-Path -Parent $exe
-$data = Join-Path $exeDir 'data'
-$backup = Join-Path $exeDir 'backup'
+$data = Join-Path $exeDir 'date'
+$conf = Join-Path $exeDir 'conf'
+$backup = Join-Path $conf 'backups'
+$tmpDir = Join-Path $conf 'tmp'
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
 $db = Join-Path $data 'db\carp.db'
 if (-not (Test-Path $db)) { throw "找不到数据库：$db" }
 
@@ -31,7 +34,7 @@ s.backup(d)
 d.close(); s.close()
 '@
 $pyExe = if ($env:CARP_PYTHON) { $env:CARP_PYTHON } else { 'python' }
-$tmp = Join-Path $env:TEMP "carp-backup-$pid.py"
+$tmp = Join-Path $tmpDir "carp-backup-$pid.py"
 Set-Content -Path $tmp -Value $py -Encoding UTF8
 try {
     & $pyExe $tmp $db (Join-Path $snap 'db\carp.db')

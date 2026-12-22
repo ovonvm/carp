@@ -6,7 +6,7 @@ namespace Carp.Gui.Services;
 
 /// <summary>
 /// GUI 落盘日志：<c>&lt;exeDir&gt;\conf\logs\gui-yyyyMMdd.log</c>，按天切分，最多保留 7 天。
-/// exe 目录不可写时自动回退到 %LOCALAPPDATA%\Carp\conf\logs。
+/// 日志固定写入程序目录的 conf\logs；不会回退到用户目录或系统临时目录。
 /// </summary>
 public static class AppLog
 {
@@ -22,35 +22,16 @@ public static class AppLog
 
     private static string ResolveDirectory()
     {
-        foreach (var candidate in new[]
-                 {
-                     Path.Combine(GuiConfig.ConfDir, "logs"),
-                     Path.Combine(GuiConfig.LocalRoot, "conf", "logs"),
-                 })
-        {
-            try
-            {
-                System.IO.Directory.CreateDirectory(candidate);
-                var probe = Path.Combine(candidate, ".carp-log-test");
-                File.AppendAllText(probe, "1");
-                File.Delete(probe);
-                return candidate;
-            }
-            catch
-            {
-                // 尝试下一个位置。
-            }
-        }
-        var fallback = Path.Combine(Path.GetTempPath(), "Carp", "logs");
+        var directory = Path.Combine(GuiConfig.ConfDir, "logs");
         try
         {
-            System.IO.Directory.CreateDirectory(fallback);
+            System.IO.Directory.CreateDirectory(directory);
         }
         catch
         {
             // 忽略：日志不可用时不应影响 GUI。
         }
-        return fallback;
+        return directory;
     }
 
     public static void Info(string message) => Write("INFO", message);
