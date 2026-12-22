@@ -28,6 +28,14 @@ type Service struct {
 	registry *storagereg.Registry
 	log      *slog.Logger
 	mu       sync.Mutex
+
+	// Manual synchronisation state. The API is single-flight across all users,
+	// then applies a one-minute global cooldown and per-user backoff.
+	manualMu          sync.Mutex
+	manualRunning     bool
+	manualRunningUser int64
+	manualGlobalUntil time.Time
+	manualCooldowns   map[int64]manualSyncCooldown
 }
 
 // LockTree and UnlockTree let uploads, transfers and imports share the tree

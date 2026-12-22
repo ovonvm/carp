@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -173,7 +174,8 @@ func TestAuditAndSettings(t *testing.T) {
 	db, svc, adminID := newTestEnv(t)
 	ctx := context.Background()
 	p := adminPrincipal(adminID)
-	if _, _, err := svc.CreateUser(ctx, p, CreateRequest{Username: "frank"}); err != nil {
+	frank, _, err := svc.CreateUser(ctx, p, CreateRequest{Username: "frank"})
+	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	page, err := db.ListAudit(ctx, sqlstore.AuditFilter{Limit: 20})
@@ -201,7 +203,8 @@ func TestAuditAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("settings: %v", err)
 	}
-	if got.SiteName != sqlstore.DefaultSiteName || got.RegistrationEnabled {
+	if got.SiteName != sqlstore.DefaultSiteName || got.RegistrationEnabled ||
+		got.ManualSyncEnabled || len(got.ManualSyncUserIDs) != 0 {
 		t.Fatalf("unexpected defaults: %+v", got)
 	}
 	name := "我的网盘"
@@ -221,6 +224,33 @@ func TestAuditAndSettings(t *testing.T) {
 	neg := int64(-5)
 	if _, err := svc.UpdateSettings(ctx, p, SettingsPatch{DefaultQuotaBytes: &neg}); err == nil {
 		t.Fatal("negative quota accepted")
+	}
+	manualEnabled := true
+	manualIDs := []int64{frank.ID, adminID, frank.ID}
+	upd, err = svc.UpdateSettings(ctx, p, SettingsPatch{
+		ManualSyncEnabled: &manualEnabled, ManualSyncUserIDs: &manualIDs,
+	})
+	if err != nil {
+		t.Fatalf("update manual sync settings: %v", err)
+	}
+	wantIDs := []int64{adminID, frank.ID}
+	if !upd.ManualSyncEnabled || !reflect.DeepEqual(upd.ManualSyncUserIDs, wantIDs) {
+		t.Fatalf("manual sync settings not cleaned/applied: %+v", upd)
+	}
+	if got, err := svc.GetSettings(ctx, p); err != nil || !reflect.DeepEqual(got.ManualSyncUserIDs, wantIDs) {
+		t.Fatalf("manual sync settings not persisted: %+v, %v", got, err)
+	}
+	invalidIDs := []int64{frank.ID, 0}
+	if _, err := svc.UpdateSettings(ctx, p, SettingsPatch{ManualSyncUserIDs: &invalidIDs}); err == nil {
+		t.Fatal("non-positive manual sync user id accepted")
+	}
+	emptyIDs := []int64{}
+	upd, err = svc.UpdateSettings(ctx, p, SettingsPatch{ManualSyncUserIDs: &emptyIDs})
+	if err != nil {
+		t.Fatalf("clear manual sync user ids: %v", err)
+	}
+	if upd.ManualSyncUserIDs == nil || len(upd.ManualSyncUserIDs) != 0 {
+		t.Fatalf("cleared manual sync user ids = %#v, want empty list", upd.ManualSyncUserIDs)
 	}
 }
 

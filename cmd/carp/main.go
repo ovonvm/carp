@@ -643,52 +643,18 @@ func maintenanceLoop(
 	defer ticker.Stop()
 	transfersTick := time.NewTicker(2 * time.Second)
 	defer transfersTick.Stop()
-	syncTick := time.NewTicker(10 * time.Second)
-	defer syncTick.Stop()
-	if cfg.WorkerMode == config.WorkerInternal {
-		runFilesystemSync(ctx, fls, log)
-	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
-		case <-syncTick.C:
-			if cfg.WorkerMode == config.WorkerInternal {
-				runFilesystemSync(ctx, fls, log)
-			}
 		case <-transfersTick.C:
 			if cfg.WorkerMode == config.WorkerInternal {
 				trs.RunPending(ctx)
 				trs.RunQB(ctx)
 			}
 		}
-	}
-}
-
-// runFilesystemSync mirrors direct files between the disk tree and the node
-// table. It runs more often than the hourly maintenance pass so a file placed
-// in the data directory appears without an application action. Errors are
-// logged and retried on the next tick.
-func runFilesystemSync(ctx context.Context, fls *filessvc.Service, log *slog.Logger) {
-	rep, err := fls.SyncOnce(ctx)
-	if err != nil {
-		log.Warn("filesystem sync failed", "err", err)
-		return
-	}
-	if rep.AddedDirs+rep.AddedFiles+rep.UpdatedFiles+rep.Removed+
-		rep.AddedAssets+rep.UpdatedAssets+rep.RemovedAssets > 0 {
-		log.Info("filesystem sync completed",
-			"scopes", rep.Scopes,
-			"added_dirs", rep.AddedDirs,
-			"added_files", rep.AddedFiles,
-			"updated_files", rep.UpdatedFiles,
-			"removed", rep.Removed,
-			"added_assets", rep.AddedAssets,
-			"updated_assets", rep.UpdatedAssets,
-			"removed_assets", rep.RemovedAssets,
-		)
 	}
 }
 
@@ -727,9 +693,6 @@ func runWorker(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slo
 	defer ticker.Stop()
 	transfersTick := time.NewTicker(2 * time.Second)
 	defer transfersTick.Stop()
-	syncTick := time.NewTicker(10 * time.Second)
-	defer syncTick.Stop()
-	runFilesystemSync(ctx, fls, log)
 	for {
 		select {
 		case <-ctx.Done():
@@ -738,8 +701,6 @@ func runWorker(ctx context.Context, cfg config.Config, db *sqlstore.DB, log *slo
 			return 0
 		case <-ticker.C:
 			runMaintenance(ctx, db, ids, ups, fls, shs, trs, acc, log)
-		case <-syncTick.C:
-			runFilesystemSync(ctx, fls, log)
 		case <-transfersTick.C:
 			trs.RunPending(ctx)
 			trs.RunQB(ctx)

@@ -235,6 +235,18 @@ func (d *DB) DeleteSystemAsset(ctx context.Context, kind string, ownerID int64) 
 	return nil
 }
 
+// SetSystemAssetMtime remembers a metadata-only change without bumping the
+// cache revision used by avatar and logo URLs.
+func (d *DB) SetSystemAssetMtime(ctx context.Context, kind string, ownerID, mtimeNS int64) error {
+	_, err := d.ExecContext(ctx,
+		`UPDATE system_assets SET mtime_ns = ?, updated_at = ? WHERE kind = ? AND owner_id = ?`,
+		mtimeNS, time.Now().UTC().Unix(), kind, ownerID)
+	if err != nil {
+		return fmt.Errorf("sqlstore: update system asset mtime: %w", err)
+	}
+	return nil
+}
+
 // SystemAssets lists all new visible system assets.
 func (d *DB) SystemAssets(ctx context.Context) ([]SystemAsset, error) {
 	rows, err := d.QueryContext(ctx,

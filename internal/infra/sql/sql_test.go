@@ -322,7 +322,14 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if all[SettingAvatarGifMaxBytes] != "2097152" {
 		t.Fatalf("avatar_gif_max_bytes = %q, want 2097152", all[SettingAvatarGifMaxBytes])
 	}
-	if len(all) != 5 {
+	// Migration 0021 seeds manual synchronisation disabled with an empty list.
+	if all[SettingManualSyncEnabled] != "0" {
+		t.Fatalf("manual_sync_enabled = %q, want 0", all[SettingManualSyncEnabled])
+	}
+	if all[SettingManualSyncUserIDs] != "[]" {
+		t.Fatalf("manual_sync_user_ids = %q, want []", all[SettingManualSyncUserIDs])
+	}
+	if len(all) != 7 {
 		t.Fatalf("unexpected settings: %v", all)
 	}
 }

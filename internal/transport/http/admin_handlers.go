@@ -99,23 +99,27 @@ type adminAuditResponse struct {
 }
 
 type adminSettingsJSON struct {
-	SiteName            string `json:"site_name"`
-	RegistrationEnabled bool   `json:"registration_enabled"`
-	DeletionEnabled     bool   `json:"deletion_enabled"`
-	DefaultQuotaBytes   int64  `json:"default_quota_bytes"`
-	AuditRetentionDays  int    `json:"audit_retention_days"`
-	TrashRetentionDays  int    `json:"trash_retention_days"`
-	AvatarGifEnabled    bool   `json:"avatar_gif_enabled"`
-	AvatarGifMaxBytes   int64  `json:"avatar_gif_max_bytes"`
+	SiteName            string  `json:"site_name"`
+	RegistrationEnabled bool    `json:"registration_enabled"`
+	DeletionEnabled     bool    `json:"deletion_enabled"`
+	DefaultQuotaBytes   int64   `json:"default_quota_bytes"`
+	AuditRetentionDays  int     `json:"audit_retention_days"`
+	TrashRetentionDays  int     `json:"trash_retention_days"`
+	AvatarGifEnabled    bool    `json:"avatar_gif_enabled"`
+	AvatarGifMaxBytes   int64   `json:"avatar_gif_max_bytes"`
+	ManualSyncEnabled   bool    `json:"manual_sync_enabled"`
+	ManualSyncUserIDs   []int64 `json:"manual_sync_user_ids"`
 }
 
 type adminSettingsPatch struct {
-	SiteName            *string `json:"site_name"`
-	RegistrationEnabled *bool   `json:"registration_enabled"`
-	DeletionEnabled     *bool   `json:"deletion_enabled"`
-	DefaultQuotaBytes   *int64  `json:"default_quota_bytes"`
-	AvatarGifEnabled    *bool   `json:"avatar_gif_enabled"`
-	AvatarGifMaxBytes   *int64  `json:"avatar_gif_max_bytes"`
+	SiteName            *string  `json:"site_name"`
+	RegistrationEnabled *bool    `json:"registration_enabled"`
+	DeletionEnabled     *bool    `json:"deletion_enabled"`
+	DefaultQuotaBytes   *int64   `json:"default_quota_bytes"`
+	AvatarGifEnabled    *bool    `json:"avatar_gif_enabled"`
+	AvatarGifMaxBytes   *int64   `json:"avatar_gif_max_bytes"`
+	ManualSyncEnabled   *bool    `json:"manual_sync_enabled"`
+	ManualSyncUserIDs   *[]int64 `json:"manual_sync_user_ids"`
 }
 
 func toAdminUserJSON(u identity.User) adminUserJSON {
@@ -263,6 +267,8 @@ func toAdminSettingsJSON(v adminsvc.Settings) adminSettingsJSON {
 		TrashRetentionDays:  v.TrashRetentionDays,
 		AvatarGifEnabled:    v.AvatarGifEnabled,
 		AvatarGifMaxBytes:   v.AvatarGifMaxBytes,
+		ManualSyncEnabled:   v.ManualSyncEnabled,
+		ManualSyncUserIDs:   v.ManualSyncUserIDs,
 	}
 }
 
@@ -484,6 +490,8 @@ func (s *Server) handleAdminPutSettings(w http.ResponseWriter, r *http.Request) 
 		DefaultQuotaBytes:   req.DefaultQuotaBytes,
 		AvatarGifEnabled:    req.AvatarGifEnabled,
 		AvatarGifMaxBytes:   req.AvatarGifMaxBytes,
+		ManualSyncEnabled:   req.ManualSyncEnabled,
+		ManualSyncUserIDs:   req.ManualSyncUserIDs,
 	})
 	if err != nil {
 		s.writeError(w, r, err)

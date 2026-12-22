@@ -3,7 +3,15 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { formatBytes } from '../lib/format'
 import { adminErrorMessage, bytesToGbText, parseGbInput } from '../lib/admin'
-import { getAdminQB, updateAdminQB, testAdminQB, type AdminQBConfig, type AdminQBTestResult } from '../api/client'
+import {
+  getAdminQB,
+  updateAdminQB,
+  testAdminQB,
+  listAdminUsers,
+  type AdminQBConfig,
+  type AdminQBTestResult,
+  type AdminUser,
+} from '../api/client'
 import BrandingCard from '../components/admin/BrandingCard.vue'
 import { useAdminStore } from '../stores/admin'
 import { useAuthStore } from '../stores/auth'
@@ -28,6 +36,8 @@ const form = reactive({
   quotaGb: '0',
   avatarGifEnabled: true,
   avatarGifMaxKb: '2048',
+  manualSyncEnabled: false,
+  manualSyncUserIds: [] as number[],
 })
 
 const touched = ref(false)
@@ -46,6 +56,8 @@ const original = computed(() => {
     quotaGb: bytesToGbText(settings.default_quota_bytes),
     avatarGifEnabled: settings.avatar_gif_enabled,
     avatarGifMaxKb: String(Math.round(settings.avatar_gif_max_bytes / 1024)),
+    manualSyncEnabled: settings.manual_sync_enabled,
+    manualSyncUserIds: [...settings.manual_sync_user_ids].sort((a, b) => a - b),
   }
 })
 
@@ -58,7 +70,12 @@ const dirty = computed(() => {
     form.deletionEnabled !== base.deletionEnabled ||
     form.quotaGb !== base.quotaGb ||
     form.avatarGifEnabled !== base.avatarGifEnabled ||
-    form.avatarGifMaxKb !== base.avatarGifMaxKb
+    form.avatarGifMaxKb !== base.avatarGifMaxKb ||
+    form.manualSyncEnabled !== base.manualSyncEnabled ||
+    form.manualSyncUserIds.length !== base.manualSyncUserIds.length ||
+    [...form.manualSyncUserIds]
+      .sort((a, b) => a - b)
+      .some((id, index) => id !== base.manualSyncUserIds[index])
   )
 })
 
@@ -71,6 +88,8 @@ function fillFromStore(): void {
   form.quotaGb = base.quotaGb
   form.avatarGifEnabled = base.avatarGifEnabled
   form.avatarGifMaxKb = base.avatarGifMaxKb
+  form.manualSyncEnabled = base.manualSyncEnabled
+  form.manualSyncUserIds = [...base.manualSyncUserIds]
   touched.value = false
   formError.value = null
   saveError.value = null
@@ -107,6 +126,8 @@ async function save(): Promise<void> {
       default_quota_bytes: quotaBytes.value ?? 0,
       avatar_gif_enabled: form.avatarGifEnabled,
       avatar_gif_max_bytes: Number(form.avatarGifMaxKb) * 1024,
+      manual_sync_enabled: form.manualSyncEnabled,
+      manual_sync_user_ids: [...form.manualSyncUserIds].sort((a, b) => a - b),
       // Non-root admins must not send either root-only key: the server answers 403.
       ...(canEditRootSettings.value
         ? {
@@ -129,6 +150,37 @@ async function save(): Promise<void> {
 async function retryLoad(): Promise<void> {
   await admin.loadSettings()
   void loadQB()
+}
+
+/* --- manual synchronisation allow-list ---------------------------------- */
+
+const allUsers = ref<AdminUser[]>([])
+const usersLoading = ref(false)
+const usersError = ref<string | null>(null)
+
+async function loadUsers(): Promise<void> {
+  usersLoading.value = true
+  usersError.value = null
+  try {
+    const found: AdminUser[] = []
+    let offset = 0
+    for (;;) {
+      const page = await listAdminUsers({ limit: 200, offset })
+      found.push(...page.items)
+      offset += page.items.length
+      if (page.items.length === 0 || offset >= page.total) break
+    }
+    allUsers.value = found
+  } catch (cause) {
+    usersError.value = adminErrorMessage(cause, '用户列表加载失败，请稍后重试')
+  } finally {
+    usersLoading.value = false
+  }
+}
+
+function userOptionLabel(user: AdminUser): string {
+  const name = user.display_name?.trim()
+  return name && name !== user.username ? `${name}（${user.username}）` : user.username
 }
 
 /* --- qBittorrent offline downloads (M6.6, root only) --------------------- */
@@ -229,6 +281,7 @@ async function testQB(): Promise<void> {
 onMounted(() => {
   void admin.loadSettings()
   void loadQB()
+  void loadUsers()
 })
 </script>
 
@@ -345,6 +398,47 @@ onMounted(() => {
             {{ AVATAR_GIF_MIN_KB }}–{{ AVATAR_GIF_MAX_KB }} KB（约 64 KB–50 MB），仅对 GIF 生效；PNG/JPG/WebP 固定上限 2 MB。GIF 开关关闭时仍保留该数值。
           </span>
         </label>
+
+        <div class="manual-sync-settings">
+          <div class="switch-row">
+            <div class="switch-copy">
+              <span class="field-label">启用手动同步</span>
+              <span class="field-hint">
+                开启后，允许名单中的用户可在“我的文件”标题旁点击“同步”，将磁盘上的变动同步到文件列表。
+              </span>
+            </div>
+            <label class="switch">
+              <input
+                v-model="form.manualSyncEnabled"
+                type="checkbox"
+                role="switch"
+                aria-label="启用手动同步"
+              />
+              <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            </label>
+          </div>
+
+          <div class="manual-sync-users">
+            <span class="field-label">允许使用手动同步的用户</span>
+            <span class="field-hint">
+              仅名单中的用户可看到并使用同步按钮；关闭总开关后所有用户均不可使用。已选
+              {{ form.manualSyncUserIds.length }} 人。
+            </span>
+            <p v-if="usersLoading" class="field-hint">正在加载用户列表…</p>
+            <div v-else-if="usersError" class="manual-sync-users-error">
+              <p class="field-error" role="alert">{{ usersError }}</p>
+              <button type="button" class="btn btn-secondary" @click="loadUsers">重试</button>
+            </div>
+            <div v-else-if="allUsers.length === 0" class="field-hint">暂无可选择的用户。</div>
+            <div v-else class="manual-sync-user-list" role="group" aria-label="允许使用手动同步的用户">
+              <label v-for="user in allUsers" :key="user.id" class="manual-sync-user">
+                <input v-model="form.manualSyncUserIds" type="checkbox" :value="user.id" />
+                <span class="manual-sync-user-name">{{ userOptionLabel(user) }}</span>
+                <span class="manual-sync-user-id">ID {{ user.id }}</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="readonly">
@@ -682,6 +776,66 @@ onMounted(() => {
   margin: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
+}
+
+.manual-sync-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.manual-sync-users {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.manual-sync-user-list {
+  display: grid;
+  max-height: 210px;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 10px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-soft);
+}
+
+.manual-sync-user {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.manual-sync-user:hover {
+  background: var(--color-primary-soft);
+}
+
+.manual-sync-user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manual-sync-user-id {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.manual-sync-users-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .form-actions {

@@ -6,8 +6,10 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -276,6 +278,8 @@ type Settings struct {
 	TrashRetentionDays  int
 	AvatarGifEnabled    bool
 	AvatarGifMaxBytes   int64
+	ManualSyncEnabled   bool
+	ManualSyncUserIDs   []int64
 }
 
 // SettingsPatch is the PUT /admin/settings payload; nil fields are kept.
@@ -286,6 +290,8 @@ type SettingsPatch struct {
 	DefaultQuotaBytes   *int64
 	AvatarGifEnabled    *bool
 	AvatarGifMaxBytes   *int64
+	ManualSyncEnabled   *bool
+	ManualSyncUserIDs   *[]int64
 }
 
 // GetSettings reads the settings with documented defaults.
@@ -296,6 +302,8 @@ func (s *Service) GetSettings(ctx context.Context, p access.Principal) (Settings
 		TrashRetentionDays: sqlstore.DefaultTrashRetentionDays,
 		AvatarGifEnabled:   sqlstore.DefaultAvatarGifEnabled,
 		AvatarGifMaxBytes:  sqlstore.DefaultAvatarGifMaxBytes,
+		ManualSyncEnabled:  sqlstore.DefaultManualSyncEnabled,
+		ManualSyncUserIDs:  []int64{},
 	}
 	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingSiteName); err != nil {
 		return Settings{}, err
@@ -346,7 +354,34 @@ func (s *Service) GetSettings(ctx context.Context, p access.Principal) (Settings
 			out.AvatarGifMaxBytes = n
 		}
 	}
+	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingManualSyncEnabled); err != nil {
+		return Settings{}, err
+	} else if ok {
+		out.ManualSyncEnabled = v == "1" || strings.EqualFold(v, "true")
+	}
+	if v, ok, err := s.db.Setting(ctx, sqlstore.SettingManualSyncUserIDs); err != nil {
+		return Settings{}, err
+	} else if ok {
+		var ids []int64
+		if err := json.Unmarshal([]byte(v), &ids); err == nil {
+			out.ManualSyncUserIDs = cleanManualSyncUserIDs(ids)
+		}
+	}
 	return out, nil
+}
+
+func cleanManualSyncUserIDs(ids []int64) []int64 {
+	seen := make(map[int64]bool, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // UpdateSettings validates and persists the writable settings. Only the root
@@ -369,6 +404,15 @@ func (s *Service) UpdateSettings(ctx context.Context, p access.Principal, patch 
 		(*patch.AvatarGifMaxBytes < sqlstore.MinAvatarGifMaxBytes ||
 			*patch.AvatarGifMaxBytes > sqlstore.MaxAvatarGifMaxBytes) {
 		return Settings{}, apperr.ErrBadRequest.WithReason(apperr.ReasonInvalidValue)
+	}
+	var manualSyncIDs []int64
+	if patch.ManualSyncUserIDs != nil {
+		for _, id := range *patch.ManualSyncUserIDs {
+			if id <= 0 {
+				return Settings{}, apperr.ErrBadRequest.WithReason(apperr.ReasonInvalidValue)
+			}
+		}
+		manualSyncIDs = cleanManualSyncUserIDs(*patch.ManualSyncUserIDs)
 	}
 	registrationChanged := false
 	if patch.RegistrationEnabled != nil {
@@ -427,6 +471,24 @@ func (s *Service) UpdateSettings(ctx context.Context, p access.Principal, patch 
 	if patch.AvatarGifMaxBytes != nil {
 		if err := s.db.SetSetting(ctx, sqlstore.SettingAvatarGifMaxBytes,
 			strconv.FormatInt(*patch.AvatarGifMaxBytes, 10)); err != nil {
+			return Settings{}, err
+		}
+	}
+	if patch.ManualSyncEnabled != nil {
+		v := "0"
+		if *patch.ManualSyncEnabled {
+			v = "1"
+		}
+		if err := s.db.SetSetting(ctx, sqlstore.SettingManualSyncEnabled, v); err != nil {
+			return Settings{}, err
+		}
+	}
+	if patch.ManualSyncUserIDs != nil {
+		data, err := json.Marshal(manualSyncIDs)
+		if err != nil {
+			return Settings{}, err
+		}
+		if err := s.db.SetSetting(ctx, sqlstore.SettingManualSyncUserIDs, string(data)); err != nil {
 			return Settings{}, err
 		}
 	}

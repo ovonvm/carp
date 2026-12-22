@@ -26,14 +26,14 @@ import (
 // Counts are top-level mutations: removing a directory counts once for the
 // directory, not once per descendant.
 type SyncReport struct {
-	Scopes        int
-	AddedDirs     int
-	AddedFiles    int
-	UpdatedFiles  int
-	Removed       int
-	AddedAssets   int
-	UpdatedAssets int
-	RemovedAssets int
+	Scopes        int `json:"scopes"`
+	AddedDirs     int `json:"added_dirs"`
+	AddedFiles    int `json:"added_files"`
+	UpdatedFiles  int `json:"updated_files"`
+	Removed       int `json:"removed"`
+	AddedAssets   int `json:"added_assets"`
+	UpdatedAssets int `json:"updated_assets"`
+	RemovedAssets int `json:"removed_assets"`
 }
 
 type syncedScope struct {

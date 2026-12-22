@@ -1191,6 +1191,10 @@ export interface AdminSettings {
   avatar_gif_enabled: boolean
   /** Per-image ceiling in bytes for GIF avatars (PNG/JPG/WebP stay at 2 MiB). */
   avatar_gif_max_bytes: number
+  /** Whether the manual file synchronisation button is enabled site-wide. */
+  manual_sync_enabled: boolean
+  /** User ids explicitly allowed to use manual synchronisation. */
+  manual_sync_user_ids: number[]
 }
 
 export interface AdminSettingsPatch {
@@ -1200,6 +1204,8 @@ export interface AdminSettingsPatch {
   default_quota_bytes?: number
   avatar_gif_enabled?: boolean
   avatar_gif_max_bytes?: number
+  manual_sync_enabled?: boolean
+  manual_sync_user_ids?: number[]
 }
 
 export interface AuditQuery {
@@ -1314,6 +1320,23 @@ export function getAdminSettings(): Promise<AdminSettings> {
 
 export function updateAdminSettings(input: AdminSettingsPatch): Promise<AdminSettings> {
   return request<AdminSettings>('/api/v1/admin/settings', { method: 'PUT', body: input })
+}
+
+export interface ManualSyncStatus {
+  enabled: boolean
+  running: boolean
+  running_by_me: boolean
+  global_cooldown_seconds: number
+  cooldown_seconds: number
+  locked: boolean
+}
+
+export function getManualSyncStatus(): Promise<ManualSyncStatus> {
+  return request<ManualSyncStatus>('/api/v1/files/sync')
+}
+
+export async function requestManualSync(): Promise<void> {
+  await request<unknown>('/api/v1/files/sync', { method: 'POST' })
 }
 
 /* --- qBittorrent offline-download settings (M6.6) ------------------------ */

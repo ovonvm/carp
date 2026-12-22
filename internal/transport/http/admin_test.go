@@ -37,11 +37,13 @@ type adminAuditT struct {
 }
 
 type adminSettingsT struct {
-	SiteName            string `json:"site_name"`
-	RegistrationEnabled bool   `json:"registration_enabled"`
-	DefaultQuotaBytes   int64  `json:"default_quota_bytes"`
-	AuditRetentionDays  int    `json:"audit_retention_days"`
-	TrashRetentionDays  int    `json:"trash_retention_days"`
+	SiteName            string  `json:"site_name"`
+	RegistrationEnabled bool    `json:"registration_enabled"`
+	DefaultQuotaBytes   int64   `json:"default_quota_bytes"`
+	AuditRetentionDays  int     `json:"audit_retention_days"`
+	TrashRetentionDays  int     `json:"trash_retention_days"`
+	ManualSyncEnabled   bool    `json:"manual_sync_enabled"`
+	ManualSyncUserIDs   []int64 `json:"manual_sync_user_ids"`
 }
 
 func TestAdminUserManagement(t *testing.T) {

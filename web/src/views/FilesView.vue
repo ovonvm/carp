@@ -14,8 +14,16 @@ import PreviewOverlay from '../components/PreviewOverlay.vue'
 import EmptyState from '../components/EmptyState.vue'
 import type { BatchAction } from '../components/BatchBar.vue'
 import type { RowActionKind } from '../components/RowActions.vue'
-import type { NodeItem, ShareInfo } from '../api/client'
-import { downloadUrl, copyNode, restoreNode, listNodes } from '../api/client'
+import type { ManualSyncStatus, NodeItem, ShareInfo } from '../api/client'
+import {
+  ApiError,
+  downloadUrl,
+  copyNode,
+  restoreNode,
+  listNodes,
+  getManualSyncStatus,
+  requestManualSync,
+} from '../api/client'
 import { formatGB } from '../lib/format'
 import { errorCodeOf, isCrossPolicyError, messageForError } from '../lib/errors'
 import { runWithConcurrency } from '../lib/concurrency'
@@ -119,6 +127,169 @@ const copyingIds = ref<number[]>([])
 
 const viewMode = ref<ViewMode>(readViewMode())
 const moreOpen = ref(false)
+
+/* --- Manual synchronisation (root "我的文件" header) --------------------- */
+
+const manualSync = ref<ManualSyncStatus | null>(null)
+const manualNow = ref(Date.now())
+const manualConfirmUntil = ref(0)
+const manualCooldownUntil = ref(0)
+const manualLocked = ref(false)
+const manualSubmitting = ref(false)
+const manualMessage = ref('')
+let manualClock: number | null = null
+let manualPoll: number | null = null
+
+const manualConfirmSeconds = computed(() =>
+  Math.max(0, Math.ceil((manualConfirmUntil.value - manualNow.value) / 1000)),
+)
+const manualCooldownSeconds = computed(() =>
+  Math.max(0, Math.ceil((manualCooldownUntil.value - manualNow.value) / 1000)),
+)
+const manualLockedNow = computed(() => manualLocked.value && manualCooldownSeconds.value > 0)
+const showManualSync = computed(() => isRoot.value && manualSync.value?.enabled === true)
+const manualButtonDisabled = computed(() => {
+  const status = manualSync.value
+  return (
+    !status?.enabled ||
+    manualSubmitting.value ||
+    status.running_by_me ||
+    manualLockedNow.value
+  )
+})
+const manualButtonLabel = computed(() => {
+  const status = manualSync.value
+  if (manualSubmitting.value || status?.running_by_me) return '同步中…'
+  if (manualLockedNow.value) return '操作频繁已禁用'
+  if (manualConfirmSeconds.value > 0) return '再次点击确认'
+  return '同步'
+})
+const manualHint = computed(() => {
+  const status = manualSync.value
+  if (!status?.enabled) return ''
+  if (manualLockedNow.value) return `操作频繁已禁用，请在 ${manualCooldownSeconds.value} 秒后重试`
+  if (manualSubmitting.value || status.running_by_me) return '正在同步，请稍候…'
+  if (manualConfirmSeconds.value > 0) return `请在 ${manualConfirmSeconds.value} 秒内再次点击`
+  if (manualMessage.value) {
+    if (manualCooldownSeconds.value > 0) {
+      return `${manualMessage.value}（${manualCooldownSeconds.value} 秒后重试）`
+    }
+    return manualMessage.value
+  }
+  if (status.running) return '已有同步任务正在进行，请稍后再试'
+  if (manualCooldownSeconds.value > 0) return `冷却中，剩余 ${manualCooldownSeconds.value} 秒`
+  return ''
+})
+
+function applyManualSyncStatus(status: ManualSyncStatus): void {
+  const wasRunning = manualSync.value?.running === true
+  manualSync.value = status
+  manualNow.value = Date.now()
+  if (!status.enabled) {
+    manualConfirmUntil.value = 0
+    manualCooldownUntil.value = 0
+    manualLocked.value = false
+    manualMessage.value = ''
+    stopManualPoll()
+    return
+  }
+  if (status.running) manualMessage.value = ''
+  manualLocked.value = status.locked && status.cooldown_seconds > 0
+  const wait = Math.max(status.cooldown_seconds, status.global_cooldown_seconds)
+  manualCooldownUntil.value = manualNow.value + wait * 1000
+  if (status.running) ensureManualPoll()
+  else stopManualPoll()
+  if (wasRunning && !status.running) {
+    // The page may have been reloaded while our own pass was still running.
+    // Reload once the server reports it finished so the list catches up.
+    void files.load(parentId.value)
+  }
+}
+
+function stopManualPoll(): void {
+  if (manualPoll === null) return
+  window.clearInterval(manualPoll)
+  manualPoll = null
+}
+
+function ensureManualPoll(): void {
+  if (manualPoll !== null) return
+  manualPoll = window.setInterval(() => {
+    void refreshManualSyncStatus(true)
+  }, 1000)
+}
+
+async function refreshManualSyncStatus(silent = false): Promise<void> {
+  try {
+    applyManualSyncStatus(await getManualSyncStatus())
+  } catch (cause) {
+    if (silent) return
+    stopManualPoll()
+    if (manualSync.value?.enabled) {
+      manualMessage.value = cause instanceof Error ? cause.message : '同步状态获取失败，请稍后重试'
+    }
+  }
+}
+
+function tickManualSync(): void {
+  const now = Date.now()
+  manualNow.value = now
+  if (manualConfirmUntil.value > 0 && now >= manualConfirmUntil.value) manualConfirmUntil.value = 0
+  if (manualCooldownUntil.value > 0 && now >= manualCooldownUntil.value) {
+    manualCooldownUntil.value = 0
+    manualLocked.value = false
+    manualMessage.value = ''
+  }
+}
+
+async function onManualSyncClick(): Promise<void> {
+  const status = manualSync.value
+  if (!status?.enabled || manualSubmitting.value || status.running_by_me || manualLockedNow.value) return
+  const now = Date.now()
+  manualNow.value = now
+  if (manualConfirmUntil.value <= now) {
+    manualConfirmUntil.value = now + 30_000
+    manualMessage.value = ''
+    return
+  }
+
+  manualConfirmUntil.value = 0
+  manualSubmitting.value = true
+  manualMessage.value = ''
+  try {
+    await requestManualSync()
+    // Successful runs never show a result toast: the refreshed list is the signal.
+    await files.load(parentId.value)
+  } catch (cause) {
+    manualNow.value = Date.now()
+    if (cause instanceof ApiError) {
+      if (cause.reason === 'manual_sync_locked') manualLocked.value = true
+      if (cause.retryAfter !== null && cause.retryAfter > 0) {
+        manualCooldownUntil.value = manualNow.value + cause.retryAfter * 1000
+      }
+      manualMessage.value = cause.message
+    } else {
+      manualMessage.value = cause instanceof Error ? cause.message : '同步失败，请稍后重试'
+    }
+  } finally {
+    manualSubmitting.value = false
+  }
+  if (manualSync.value?.enabled) {
+    await refreshManualSyncStatus(true)
+    window.setTimeout(tickManualSync, 0)
+  }
+}
+
+watch(isRoot, (root) => {
+  if (root) {
+    // Coming back from a subfolder should pick up the latest permission and
+    // cooldown state, including changes an administrator made in the meantime.
+    void refreshManualSyncStatus(true)
+    return
+  }
+  manualConfirmUntil.value = 0
+  manualMessage.value = ''
+})
 
 const selectedIds = ref<number[]>([])
 const selection = useSelection({ items: () => files.items, selectedIds })
@@ -900,6 +1071,9 @@ onMounted(() => {
   document.addEventListener('drop', blockWindowFileDrop)
   window.addEventListener('keydown', onWindowKeydown)
   uploads.restorePersisted()
+  manualNow.value = Date.now()
+  manualClock = window.setInterval(tickManualSync, 500)
+  void refreshManualSyncStatus()
   void refresh()
 })
 
@@ -907,6 +1081,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('dragover', blockWindowFileDrop)
   document.removeEventListener('drop', blockWindowFileDrop)
   window.removeEventListener('keydown', onWindowKeydown)
+  if (manualClock !== null) window.clearInterval(manualClock)
+  stopManualPoll()
 })
 onMounted(async () => {
   const prefs = usePreferencesStore()
@@ -959,6 +1135,7 @@ onMounted(async () => {
           返回上一级
         </button>
 
+        <div class="heading-line">
         <nav class="breadcrumb" aria-label="面包屑">
           <template v-for="(crumb, index) in crumbs" :key="crumb.id">
             <span v-if="index > 0" class="crumb-sep" aria-hidden="true">/</span>
@@ -983,6 +1160,22 @@ onMounted(async () => {
             </button>
           </template>
         </nav>
+
+        <div v-if="showManualSync" class="manual-sync">
+          <button
+            class="btn btn-secondary manual-sync-button"
+            type="button"
+            :disabled="manualButtonDisabled"
+            :aria-describedby="manualHint ? 'manual-sync-hint' : undefined"
+            @click="onManualSyncClick"
+          >
+            {{ manualButtonLabel }}
+          </button>
+          <span v-if="manualHint" id="manual-sync-hint" class="manual-sync-hint" role="status">
+            {{ manualHint }}
+          </span>
+        </div>
+        </div>
 
         <p v-if="summary" class="page-sub">{{ summary }}</p>
       </div>
@@ -1325,6 +1518,46 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+.heading-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+.heading-line > .breadcrumb {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.manual-sync {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 220px;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
+}
+
+.manual-sync-button {
+  flex: none;
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.manual-sync-hint {
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .back-link {
   display: inline-flex;
   align-self: flex-start;
@@ -1607,6 +1840,9 @@ onMounted(async () => {
   .page-actions .btn-primary { flex: 1 1 auto; }
   .desktop-only { display: none !important; }
   .mobile-only { display: block !important; }
+  .manual-sync {
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 520px) {

@@ -34,6 +34,11 @@ const (
 	// size ceiling. The other avatar formats keep the fixed 2 MiB limit.
 	SettingAvatarGifEnabled  = "avatar_gif_enabled"
 	SettingAvatarGifMaxBytes = "avatar_gif_max_bytes"
+
+	// Manual filesystem synchronisation: disabled by default and restricted to
+	// an administrator-selected list of users.
+	SettingManualSyncEnabled = "manual_sync_enabled"
+	SettingManualSyncUserIDs = "manual_sync_user_ids"
 )
 
 // Defaults used when a setting is absent or invalid.
@@ -43,6 +48,7 @@ const (
 	DefaultSiteName           = "Carp"
 	DefaultAvatarGifEnabled   = true
 	DefaultAvatarGifMaxBytes  = 2 << 20
+	DefaultManualSyncEnabled  = false
 	MinAvatarGifMaxBytes      = 64 << 10
 	MaxAvatarGifMaxBytes      = 50 << 20
 )
